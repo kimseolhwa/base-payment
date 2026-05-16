@@ -42,14 +42,25 @@ public class SecurityHeaderFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         // 브라우저가 MIME 타입을 임의로 추측하는 것을 방지
         httpResponse.setHeader("X-Content-Type-Options", "nosniff");
+        
         // iframe 내에 현재 페이지가 렌더링되는 것을 방지 (클릭재킹 방어)
-        httpResponse.setHeader("X-Frame-Options", "DENY");
+        // Spring Security에서 SAMEORIGIN 처리를 하고 있으므로 주석 처리하거나 맞춰야함
+        // httpResponse.setHeader("X-Frame-Options", "DENY");
+        
         // 브라우저 내장 XSS 필터 강제 활성화
         httpResponse.setHeader("X-XSS-Protection", "1; mode=block");
+        
         // HTTPS 통신 강제 (1년 유지)
         httpResponse.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-        // 허용된 출처(자신의 도메인)의 리소스만 로드 허용
-        httpResponse.setHeader("Content-Security-Policy", "default-src 'self'");
+        
+        // 허용된 출처의 리소스만 로드 허용 (결제창 UI 렌더링을 위해 외부 CDN, 인라인 스타일/스크립트 등 허용)
+        // Tailwind(CDN), FontAwesome(CDN), Google Fonts, 인라인 스크립트를 사용하므로 정책 완화 필요
+        String cspPolicy = "default-src 'self'; " +
+                           "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; " +
+                           "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; " +
+                           "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; " +
+                           "img-src 'self' data:;";
+        httpResponse.setHeader("Content-Security-Policy", cspPolicy);
 
         chain.doFilter(request, response);
     }

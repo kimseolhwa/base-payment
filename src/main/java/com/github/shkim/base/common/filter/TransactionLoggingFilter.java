@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StopWatch;
 import org.springframework.util.StringUtils;
@@ -84,7 +85,7 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
         } finally {
             stopWatch.stop();
 
-            // 4. Request / Response 로깅
+            // 4. Request 로깅
             String rawRequestBody = new String(cachingRequest.getCachedBody(), StandardCharsets.UTF_8);
             String maskedRequestBody = getMaskedJsonPayload(rawRequestBody);
 
@@ -92,11 +93,20 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
                     clientIp, request.getRequestURI(), request.getMethod(),
                     !StringUtils.hasText(maskedRequestBody) ? request.getQueryString() : maskedRequestBody);
 
-            String rawResponseBody = new String(cachingResponse.getContentAsByteArray(), StandardCharsets.UTF_8);
-            String maskedResponseBody = getMaskedJsonPayload(rawResponseBody);
+            // 5. Response 로깅
+            String contentType = response.getContentType();
+            String payloadLog;
+
+            // HTML View 응답인 경우 소스코드 전체를 찍지 않고 타입만 표시
+            if (contentType != null && contentType.contains(MediaType.TEXT_HTML_VALUE)) {
+                payloadLog = "[HTML View Response]";
+            } else {
+                String rawResponseBody = new String(cachingResponse.getContentAsByteArray(), StandardCharsets.UTF_8);
+                payloadLog = getMaskedJsonPayload(rawResponseBody);
+            }
 
             log.info("[RESPONSE] Status: {} | Time: {}ms | Payload: {}",
-                    response.getStatus(), stopWatch.getTotalTimeMillis(), maskedResponseBody);
+                    response.getStatus(), stopWatch.getTotalTimeMillis(), payloadLog);
 
             cachingResponse.copyBodyToResponse();
             MDC.clear();

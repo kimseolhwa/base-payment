@@ -36,3 +36,18 @@ Authorization: Bearer sec_test_abc123
   "merchantId": "TEST_M001",
   "orderId": "ORD202603230001"
 }
+
+### 5. [성공] 결제 인증 세션(Cert Session) 생성
+# 이 응답으로 받은 data(sessionId) 값을 복사하여
+# 브라우저에서 http://localhost:8080/cert/payment?sessionId=여기에 붙여넣기 하시면 결제창 호출됨.
+POST http://localhost:8080/api/v1/cert/session
+Content-Type: application/json
+Authorization: Bearer sec_test_abc123
+
+{
+  "merchantId": "TEST_M001",
+  "orderId": "ORD20260324-9999",
+  "amount": 150000,
+  "productName": "나이키 에어맥스 외 1건",
+  "returnUrl": "http://localhost:3000/callback"
+}
