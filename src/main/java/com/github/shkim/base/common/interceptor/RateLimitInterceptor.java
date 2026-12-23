@@ -1,6 +1,7 @@
 package com.github.shkim.base.common.interceptor;
 
 import com.github.shkim.base.common.exception.RateLimitException;
+import com.github.shkim.base.common.web.ClientIpResolver;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.Bandwidth;
@@ -27,6 +28,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
     // 로컬 맵(cache) 대신 Redis 연동을 담당하는 ProxyManager 주입
     private final ProxyManager<String> proxyManager;
+    private final ClientIpResolver clientIpResolver;
 
     // 초당 10번 호출 허용 (버킷 설정)
     // Bucket4j 8.x 이상에서 권장하는 Builder 패턴 (Bandwidth.builder() 사용)
@@ -39,7 +41,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull Object handler) {
-        String clientIp = getClientIp(request);
+        String clientIp = clientIpResolver.resolve(request);
         String uri = request.getRequestURI();
         
         // IP와 요청 URI를 조합하여 Redis 키를 생성 (예: rate_limit:127.0.0.1:/api/v1/inquiry/payment)
@@ -57,11 +59,4 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         }
     }
 
-    private String getClientIp(HttpServletRequest request) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        return ip;
-    }
 }

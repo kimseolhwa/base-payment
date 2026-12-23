@@ -1,6 +1,9 @@
 package com.github.shkim.base.common.interceptor;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.shkim.base.common.util.MaskingUtil;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
@@ -22,7 +25,10 @@ import java.nio.charset.StandardCharsets;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class RestClientLoggingInterceptor implements ClientHttpRequestInterceptor {
+
+    private final ObjectMapper objectMapper;
 
     /**
      * HTTP 클라이언트 요청 전/후 가로채기 로직 수행
@@ -41,7 +47,8 @@ public class RestClientLoggingInterceptor implements ClientHttpRequestIntercepto
         String maskedReqBody = getMaskedPayload(requestBody);
 
         log.info("[외부 API 요청] URI: {} | Method: {} | Headers: {} | Body: {}",
-                request.getURI(), request.getMethod(), request.getHeaders(), maskedReqBody);
+                request.getURI(), request.getMethod(),
+                MaskingUtil.maskHeaders(request.getHeaders()), maskedReqBody);
 
         StopWatch stopWatch = new StopWatch();
         stopWatch.start();
@@ -74,6 +81,11 @@ public class RestClientLoggingInterceptor implements ClientHttpRequestIntercepto
     private String getMaskedPayload(String payload) {
         if (!StringUtils.hasText(payload)) return "";
         try {
+            // JSON 전문은 구조를 보존한 채 필드명 기준으로 재귀 마스킹한다.
+            if (payload.stripLeading().startsWith("{")) {
+                return objectMapper.writeValueAsString(MaskingUtil.logMasking(
+                        objectMapper.readValue(payload, new TypeReference<>() {})));
+            }
             return MaskingUtil.logMasking(payload, "&");
         } catch (Exception e) {
             return "Unparseable Payload";

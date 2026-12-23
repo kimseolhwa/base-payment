@@ -3,6 +3,7 @@ package com.github.shkim.base.common.util;
 import lombok.Getter;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
+import org.springframework.http.HttpHeaders;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,6 +52,14 @@ public class MaskingUtil {
         RULES.add(new MaskingRule("card_no", ".*", 4, 12, false));
         RULES.add(new MaskingRule("expiry", ".*", -1, -1, true));
         RULES.add(new MaskingRule("pwd2Digit", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("password", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("secretKey", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("secret_key", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("apiKey", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("api_key", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("accessToken", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("access_token", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("authorization", ".*", -1, -1, true));
     }
 
     /**
@@ -104,6 +113,22 @@ public class MaskingUtil {
     }
 
     /**
+     * 외부 연동 로그에 기록할 HTTP 헤더에서 인증정보를 제거한다.
+     * 원본 헤더 객체는 변경하지 않고 로그 전용 복사본을 반환한다.
+     */
+    public static Map<String, List<String>> maskHeaders(HttpHeaders headers) {
+        Map<String, List<String>> maskedHeaders = new LinkedHashMap<>();
+        headers.forEach((key, values) -> {
+            if (isSensitiveKey(key)) {
+                maskedHeaders.put(key, values.stream().map(value -> DEFAULT_MASKING_CHAR.repeat(value.length())).toList());
+            } else {
+                maskedHeaders.put(key, List.copyOf(values));
+            }
+        });
+        return maskedHeaders;
+    }
+
+    /**
      * JSON 형식 등으로 파싱된 Map 자료구조 내부의 민감 정보 재귀적 마스킹
      *
      * @param map 원본 Map 객체
@@ -148,6 +173,10 @@ public class MaskingUtil {
             }
         }
         return value;
+    }
+
+    private static boolean isSensitiveKey(String key) {
+        return RULES.stream().anyMatch(rule -> key.equalsIgnoreCase(rule.getKey()));
     }
 
     private static String applyMask(String value, MaskingRule rule, String maskChar) {

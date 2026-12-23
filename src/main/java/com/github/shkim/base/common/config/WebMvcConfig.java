@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -18,7 +19,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    @Value("${cors.allowed-origins:http://localhost:3000}")
+    @Value("${cors.allowed-origins:}")
     private String[] allowedOrigins;
 
     /**
@@ -31,6 +32,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
      */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        // 허용 출처가 비어 있으면 CORS 매핑 자체를 등록하지 않아 기본 거부 상태를 유지한다.
+        if (allowedOrigins.length == 0 || (allowedOrigins.length == 1 && !StringUtils.hasText(allowedOrigins[0]))) {
+            return;
+        }
         registry.addMapping("/api/**") // API 경로에 대해서만
                 .allowedOrigins(allowedOrigins) // 설정파일에 정의된 도메인만 허용 (절대 '*' 금지)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.shkim.base.common.util.MaskingUtil;
+import com.github.shkim.base.common.web.ClientIpResolver;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,6 +43,11 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
 
     private static final String TRACE_ID_KEY = "trace_id"; // MDC 키 통일
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ClientIpResolver clientIpResolver;
+
+    public TransactionLoggingFilter(ClientIpResolver clientIpResolver) {
+        this.clientIpResolver = clientIpResolver;
+    }
 
     /**
      * 특정 경로는 필터를 타지 않도록 제외 처리 수행.
@@ -77,7 +83,7 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
         // 3. 응답 헤더에 TRACE_ID를 심어서 클라이언트가 알 수 있게 함 (선택적 편의 기능)
         response.setHeader("X-Trace-Id", traceId);
 
-        String clientIp = getClientIp(request);
+        String clientIp = clientIpResolver.resolve(request);
         StopWatch stopWatch = new StopWatch();
         stopWatch.start();
 
@@ -213,17 +219,4 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
         return MaskingUtil.logMasking(request.getQueryString(), "&");
     }
 
-    /**
-     * L4, 프록시 등 우회 환경을 고려하여 클라이언트의 실제 IP 주소를 추출
-     *
-     * @param request HTTP 요청 객체
-     * @return 클라이언트 IP 주소
-     */
-    private String getClientIp(HttpServletRequest request) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (!StringUtils.hasText(ip) || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        return ip;
-    }
 }
