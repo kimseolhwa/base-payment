@@ -2,12 +2,11 @@ package com.github.shkim.base.common.security;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -18,22 +17,23 @@ import java.util.Optional;
 public class MerchantCredentialService {
 
     private final MerchantMapper merchantMapper;
+    private final ApiKeyHasher apiKeyHasher;
+    private final Clock apiKeyClock;
 
+    @Transactional
     public Optional<String> authenticate(String apiKey) {
         if (!StringUtils.hasText(apiKey)) {
             return Optional.empty();
         }
 
-        String merchantId = merchantMapper.selectActiveMerchantIdBySecretKeyHash(sha256(apiKey));
-        return Optional.ofNullable(merchantId);
-    }
-
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
+        LocalDateTime now = LocalDateTime.now(apiKeyClock);
+        MerchantApiKey credential = merchantMapper.selectValidApiKeyByHash(apiKeyHasher.hash(apiKey), now);
+        if (credential == null) {
+            return Optional.empty();
         }
+
+        // 인증 성공 시각만 갱신하며 키 원문은 어떤 저장 계층에도 전달하지 않는다.
+        merchantMapper.updateLastUsedAt(credential.getKeyId(), now);
+        return Optional.of(credential.getMerchantId());
     }
 }

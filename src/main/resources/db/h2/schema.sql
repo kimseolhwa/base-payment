@@ -33,8 +33,36 @@ CREATE INDEX IF NOT EXISTS idx_noti_retry
 -- 가맹점(Merchant) 정보 테이블 (API 인증용)
 CREATE TABLE IF NOT EXISTS merchant_info (
     merchant_id VARCHAR(50) PRIMARY KEY,
-    secret_key_hash CHAR(64) NOT NULL UNIQUE,
     merchant_name VARCHAR(100) NOT NULL,
     status VARCHAR(10) DEFAULT 'ACTIVE',
     reg_dt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 가맹점별 복수 API 키와 교체 유예기간을 관리한다. 폐기된 키도 감사 목적으로 삭제하지 않는다.
+CREATE TABLE IF NOT EXISTS merchant_api_key (
+    key_id VARCHAR(50) PRIMARY KEY,
+    merchant_id VARCHAR(50) NOT NULL,
+    secret_key_hash CHAR(64) NOT NULL UNIQUE,
+    status VARCHAR(10) NOT NULL,
+    issued_at TIMESTAMP NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    grace_expires_at TIMESTAMP,
+    revoked_at TIMESTAMP,
+    replaced_by_key_id VARCHAR(50),
+    last_used_at TIMESTAMP,
+    CONSTRAINT fk_api_key_merchant FOREIGN KEY (merchant_id) REFERENCES merchant_info (merchant_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_api_key_auth
+    ON merchant_api_key (secret_key_hash, status, expires_at);
+
+-- 발급·교체·폐기 이벤트를 별도 적재해 키 변경 이력을 추적한다.
+CREATE TABLE IF NOT EXISTS merchant_api_key_event (
+    event_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    key_id VARCHAR(50) NOT NULL,
+    merchant_id VARCHAR(50) NOT NULL,
+    event_type VARCHAR(20) NOT NULL,
+    event_detail VARCHAR(500),
+    event_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_api_key_event_key FOREIGN KEY (key_id) REFERENCES merchant_api_key (key_id)
 );
