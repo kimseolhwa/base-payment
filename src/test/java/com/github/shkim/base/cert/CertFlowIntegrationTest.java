@@ -2,6 +2,8 @@ package com.github.shkim.base.cert;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.shkim.base.noti.dto.NotiRequests;
+import com.github.shkim.base.noti.service.ExternalNotiClient;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -19,10 +21,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Set;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,6 +56,9 @@ class CertFlowIntegrationTest {
 
     @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @Autowired
+    private ExternalNotiClient externalNotiClient;
 
     @AfterEach
     void cleanUp() {
@@ -109,6 +116,10 @@ class CertFlowIntegrationTest {
                 "SELECT COUNT(*) FROM payment_history WHERE merchant_id = ? AND order_id = ?",
                 Integer.class, "TEST_M001", TEST_ORDER_ID);
         assertThat(paymentCount).isEqualTo(1);
+        Integer outboxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM noti_history WHERE merchant_id = ? AND order_id = ?",
+                Integer.class, "TEST_M001", TEST_ORDER_ID);
+        assertThat(outboxCount).isEqualTo(1);
     }
 
     @Test
@@ -248,16 +259,12 @@ class CertFlowIntegrationTest {
     @DisplayName("외부 통지 실패가 누적되면 Circuit Breaker가 열린다")
     void opensCircuitBreakerAfterNotificationFailures() throws Exception {
         CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker("externalApi");
+        NotiRequests.SendReq request = new NotiRequests.SendReq(
+                "TEST_M001", "INTEGRATION-NOTI-CB", new BigDecimal("1000"), "SUCCESS");
 
         for (int i = 0; i < 5; i++) {
-            String body = objectMapper.writeValueAsString(new NotificationRequest(
-                    "TEST_M001", "INTEGRATION-NOTI-" + i, 1_000, "SUCCESS"));
-            mockMvc.perform(post("/api/v1/noti/send")
-                            .header("Authorization", AUTHORIZATION)
-                            .header("X-Forwarded-For", "198.51.100.88")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(body))
-                    .andExpect(status().isOk());
+            assertThatThrownBy(() -> externalNotiClient.callExternalApi(request))
+                    .isInstanceOf(RuntimeException.class);
         }
 
         assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
@@ -305,11 +312,4 @@ class CertFlowIntegrationTest {
     ) {
     }
 
-    private record NotificationRequest(
-            String merchantId,
-            String orderId,
-            int amount,
-            String status
-    ) {
-    }
 }
