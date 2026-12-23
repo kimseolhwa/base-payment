@@ -3,7 +3,10 @@ package com.github.shkim.base.cert;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.shkim.base.noti.dto.NotiRequests;
+import com.github.shkim.base.noti.domain.NotiOutbox;
+import com.github.shkim.base.noti.mapper.NotiMapper;
 import com.github.shkim.base.noti.service.ExternalNotiClient;
+import com.github.shkim.base.noti.service.NotiOutboxService;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +25,11 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Set;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -61,6 +69,12 @@ class CertFlowIntegrationTest {
     @Autowired
     private ExternalNotiClient externalNotiClient;
 
+    @Autowired
+    private NotiMapper notiMapper;
+
+    @Autowired
+    private NotiOutboxService notiOutboxService;
+
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("DELETE FROM payment_history WHERE order_id LIKE 'INTEGRATION-%'");
@@ -68,6 +82,10 @@ class CertFlowIntegrationTest {
         Set<String> sessionKeys = redisTemplate.keys("payment:session:*");
         if (sessionKeys != null && !sessionKeys.isEmpty()) {
             redisTemplate.delete(sessionKeys);
+        }
+        Set<String> idempotencyKeys = redisTemplate.keys("idempotency:*");
+        if (idempotencyKeys != null && !idempotencyKeys.isEmpty()) {
+            redisTemplate.delete(idempotencyKeys);
         }
         circuitBreakerRegistry.circuitBreaker("externalApi").reset();
         try {
@@ -222,6 +240,69 @@ class CertFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("동일한 멱등성 키의 동시 승인 요청은 결제 원장을 한 번만 저장한다")
+    void preventsConcurrentDuplicateApproval() throws Exception {
+        String orderId = "INTEGRATION-CONCURRENT-001";
+        String sessionId = createSession("TEST_M001", orderId);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            // 두 요청이 Redis의 SETNX 구간에 최대한 동시에 진입하도록 시작 시점을 맞춘다.
+            List<Future<Integer>> responses = List.of(
+                    executor.submit(() -> concurrentApprove(sessionId, ready, start)),
+                    executor.submit(() -> concurrentApprove(sessionId, ready, start))
+            );
+            ready.await();
+            start.countDown();
+
+            List<Integer> statuses = responses.stream().map(this::getFuture).toList();
+            assertThat(statuses).allMatch(status -> status == 200 || status == 409);
+            assertThat(statuses).contains(200);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        Integer paymentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payment_history WHERE merchant_id = ? AND order_id = ?",
+                Integer.class, "TEST_M001", orderId);
+        Integer outboxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM noti_history WHERE merchant_id = ? AND order_id = ?",
+                Integer.class, "TEST_M001", orderId);
+        assertThat(paymentCount).isEqualTo(1);
+        assertThat(outboxCount).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("통지 lease가 만료되기 전에는 중복 선점할 수 없고 만료 후에는 재선점한다")
+    void reclaimsExpiredNotificationLease() {
+        NotiOutbox outbox = insertOutbox("INTEGRATION-LEASE-001");
+
+        assertThat(notiOutboxService.claim(outbox.getSeq())).isTrue();
+        assertThat(notiOutboxService.claim(outbox.getSeq())).isFalse();
+
+        // 작업자가 중단된 상황을 재현하기 위해 lease 만료 시각을 과거로 이동한다.
+        jdbcTemplate.update(
+                "UPDATE noti_history SET next_attempt_at = DATEADD('SECOND', -1, CURRENT_TIMESTAMP) WHERE seq = ?",
+                outbox.getSeq());
+        assertThat(notiOutboxService.claim(outbox.getSeq())).isTrue();
+    }
+
+    @Test
+    @DisplayName("최대 실패 횟수에 도달한 통지는 자동 재시도 대상에서 제외한다")
+    void stopsRetryAfterMaximumAttempts() {
+        NotiOutbox outbox = insertOutbox("INTEGRATION-RETRY-LIMIT-001");
+        jdbcTemplate.update(
+                "UPDATE noti_history SET delivery_status = 'FAILED', failure_count = 5, "
+                        + "next_attempt_at = DATEADD('SECOND', -1, CURRENT_TIMESTAMP) WHERE seq = ?",
+                outbox.getSeq());
+
+        assertThat(notiOutboxService.findRetryableIds()).doesNotContain(outbox.getSeq());
+        assertThat(notiOutboxService.claim(outbox.getSeq())).isFalse();
+    }
+
+    @Test
     @DisplayName("헬스체크 파일과 DB 상태에 따라 503 또는 200을 반환한다")
     void checksHealthFileAndDatabase() throws Exception {
         Files.deleteIfExists(HEALTH_FILE);
@@ -307,6 +388,28 @@ class CertFlowIntegrationTest {
                 .param("cardNo", "4111111111111111")
                 .param("expiry", "1228")
                 .param("pwd2Digit", "12"));
+    }
+
+    private int concurrentApprove(String sessionId, CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        start.await();
+        return approve(sessionId).andReturn().getResponse().getStatus();
+    }
+
+    private int getFuture(Future<Integer> future) {
+        try {
+            return future.get();
+        } catch (Exception e) {
+            throw new IllegalStateException("동시 승인 결과를 확인할 수 없습니다.", e);
+        }
+    }
+
+    private NotiOutbox insertOutbox(String orderId) {
+        NotiOutbox outbox = NotiOutbox.pending(new NotiRequests.SendReq(
+                "TEST_M001", orderId, new BigDecimal("1000"), "SUCCESS"));
+        assertThat(notiMapper.insertNotiHistory(outbox)).isEqualTo(1);
+        assertThat(outbox.getSeq()).isNotNull();
+        return outbox;
     }
 
     private String sessionRequest(String merchantId, String orderId) throws Exception {
