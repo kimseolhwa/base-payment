@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -253,6 +254,21 @@ class CertFlowIntegrationTest {
         }
 
         assertThat(rateLimited).isTrue();
+    }
+
+    @Test
+    @DisplayName("local 허용 출처만 CORS 사전 요청을 통과시킨다")
+    void appliesProfileBasedCorsPolicy() throws Exception {
+        mockMvc.perform(options("/api/v1/inquiry/payment")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+
+        mockMvc.perform(options("/api/v1/inquiry/payment")
+                        .header("Origin", "https://malicious.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,5 +34,34 @@ class MaskingUtilTest {
 
         assertThat(masked.get("cardNo")).isEqualTo("4111********1111");
         assertThat(masked.get("pwd2Digit")).isEqualTo("**");
+    }
+
+    @Test
+    @DisplayName("인증 토큰과 비밀키 계열 필드를 전체 마스킹한다")
+    void masksCredentials() {
+        Map<String, Object> masked = MaskingUtil.logMasking(Map.of(
+                "authorization", "Bearer secret-token",
+                "apiKey", "api-secret",
+                "password", "password-value"
+        ));
+
+        assertThat(masked.get("authorization")).isEqualTo("*******************");
+        assertThat(masked.get("apiKey")).isEqualTo("**********");
+        assertThat(masked.get("password")).isEqualTo("**************");
+    }
+
+    @Test
+    @DisplayName("외부 요청 헤더의 Authorization 값만 마스킹한다")
+    void masksAuthorizationHeader() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth("secret-token");
+        headers.set("X-Request-Id", "request-1");
+
+        Map<String, java.util.List<String>> masked = MaskingUtil.maskHeaders(headers);
+
+        assertThat(masked.get(HttpHeaders.AUTHORIZATION).getFirst())
+                .doesNotContain("secret-token")
+                .matches("\\*+");
+        assertThat(masked.get("X-Request-Id")).containsExactly("request-1");
     }
 }
