@@ -70,7 +70,7 @@
 | 가맹점 인가 | 구현 | 인증 가맹점과 조회·통지·세션 요청의 `merchantId` 일치 여부 검증 |
 | 브라우저 승인 검증 | 구현 | 서버 발급 세션 ID와 멱등성 키 일치 여부 및 일회성 세션 검증 |
 | 키 만료·교체 | 미구현 | 복수 API 키, 만료일, 폐기 이력 관리 없음 |
-| 중복 요청 잠금 | 부분 구현 | `Idempotency-Key` 기반 Redis 잠금. 실행 종료 후 잠금을 삭제하므로 완료 요청 재호출 방지는 하지 않음 |
+| 멱등성 처리 | 구현 | 가맹점/세션·API·멱등성 키 범위의 Redis 상태 관리, 요청 지문 검증, 완료 응답 24시간 재사용 |
 | 처리율 제한 | 구현 | 조회·통지 API에 IP/URI별 초당 10건 적용 |
 | 요청 추적 | 구현 | `trace_id` 생성 및 MDC 저장, 응답 헤더 전달 |
 | 민감정보 마스킹 | 부분 구현 | 승인 폼의 `cardNo`, `expiry`, `pwd2Digit` 마스킹 및 MyBatis 파라미터 로그 차단. 전체 필드 정책은 추가 확장 필요 |
@@ -91,11 +91,11 @@
 | 가맹점 Credential·Authorization·Filter | 테스트 6건 통과 |
 | AES-GCM 암복호화 | 테스트 2건 통과 |
 | 결제 세션·승인 및 인프라 통합 흐름 | 테스트 11건 통과 |
-| `IdempotencyAspect` 잠금 분기 | 테스트 3건 통과 |
+| `IdempotencyAspect` 상태 전이·응답 재사용 | 테스트 6건 통과 |
 | 예외·검증 분기 | 인증·인가·카드 형식·멱등성 불일치 검증 |
 | Controller / Security Filter | 인증 필터와 Cert API 통합 검증 |
 | Redis 멱등성 / Rate Limit | 잠금 분기 단위 테스트 및 Bucket4j 429 통합 테스트 통과 |
 | Circuit Breaker | 외부 통지 실패 누적 후 Open 상태 전이 통합 테스트 통과 |
 | 애플리케이션 기동 통합 테스트 | local 프로파일 Spring Context 기동 검증 |
 
-2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 27건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.
+2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 30건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.
