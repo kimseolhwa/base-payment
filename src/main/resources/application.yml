@@ -74,6 +74,12 @@ app:
       pg: "KSET_PG_001"
       cert: "KSET_CERT_002"
       payment: "KSET_PAYMENT_003"
+  notification:
+    retry-fixed-delay: 30000
+    retry-initial-delay: 60000
+    max-attempts: 5
+    batch-size: 50
+    delivery-lease-seconds: 30
 
 cors:
   allowed-origins: "http://localhost:3000" # 프론트엔드 연동 도메인 허용

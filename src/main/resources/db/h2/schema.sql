@@ -13,13 +13,22 @@ CREATE TABLE IF NOT EXISTS payment_history (
 
 -- 노티 발송 이력 테이블
 CREATE TABLE IF NOT EXISTS noti_history (
-   seq BIGINT AUTO_INCREMENT PRIMARY KEY,
+    seq BIGINT AUTO_INCREMENT PRIMARY KEY,
    merchant_id VARCHAR(50) NOT NULL,
     order_id VARCHAR(50) NOT NULL,
     amount DECIMAL(15, 2) NOT NULL,
-    status VARCHAR(10),
-    send_dt TIMESTAMP
- );
+    payment_status VARCHAR(20) NOT NULL,
+    delivery_status VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+    failure_count INT NOT NULL DEFAULT 0,
+    last_error VARCHAR(1000),
+    next_attempt_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sent_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_noti_retry
+    ON noti_history (delivery_status, next_attempt_at, failure_count);
 
 -- 가맹점(Merchant) 정보 테이블 (API 인증용)
 CREATE TABLE IF NOT EXISTS merchant_info (

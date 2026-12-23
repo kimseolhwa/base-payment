@@ -22,7 +22,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * 결제 인증 및 세션 관리를 담당하는 서비스 클래스
@@ -36,7 +35,7 @@ public class CertService {
     private final ObjectMapper objectMapper;
     private final MessageUtils messageUtils;
     private final PaymentMapper paymentMapper;
-    private final NotiService notiService; // 비동기 노티 발송용
+    private final NotiService notiService;
     private final CryptoService cryptoService;
 
     // 결제 세션 만료 시간 (5분)
@@ -121,17 +120,12 @@ public class CertService {
         // 4. 보안을 위해 사용된 Redis 세션 삭제 (일회성 보장)
         redisTemplate.delete(SESSION_KEY_PREFIX + request.sessionId());
 
-        // 5. 비동기 노티 발송 (DB 트랜잭션과 무관하게 백그라운드 실행)
-        CompletableFuture.runAsync(() -> {
-            try {
-                NotiRequests.SendReq notiReq = new NotiRequests.SendReq(
-                        sessionData.merchantId(), sessionData.orderId(), sessionData.amount(), "SUCCESS"
-                );
-                notiService.processAndSendNoti(notiReq);
-            } catch (Exception e) {
-                log.error("[Cert] 비동기 노티 발송 실패", e);
-            }
-        });
+        // 5. 승인 원장과 같은 트랜잭션에 통지 Outbox를 저장한다.
+        // 실제 HTTP 호출은 커밋 이후 Spring 관리 Executor에서 수행된다.
+        NotiRequests.SendReq notiReq = new NotiRequests.SendReq(
+                sessionData.merchantId(), sessionData.orderId(), sessionData.amount(), "SUCCESS"
+        );
+        notiService.processAndSendNoti(notiReq);
 
         // 6. 결과 반환
         return CertResponse.builder()

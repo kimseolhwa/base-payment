@@ -38,6 +38,6 @@ public class ExternalNotiClient {
      */
     private String fallbackExternalApi(NotiRequests.SendReq request, Throwable t) {
         log.error("[Noti Fallback] 외부 통신 실패 또는 차단됨! 사유: {}", t.getMessage());
-        return "FALLBACK_SUCCESS (지연 발송 대기)";
+        throw new NotificationDeliveryException("외부 통지 호출에 실패했습니다.", t);
     }
 }

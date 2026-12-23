@@ -4,6 +4,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * base-payment 프로젝트의 최상단 메인 구동 클래스.
@@ -13,6 +15,8 @@ import org.springframework.cache.annotation.EnableCaching;
  * </p>
  */
 @EnableCaching
+@EnableAsync
+@EnableScheduling
 @ConfigurationPropertiesScan
 @SpringBootApplication
 public class BasePaymentApplication {

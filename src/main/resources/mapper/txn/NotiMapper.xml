@@ -3,20 +3,88 @@
 
 <mapper namespace="com.github.shkim.base.noti.mapper.NotiMapper">
 
-    <insert id="insertNotiHistory" parameterType="com.github.shkim.base.noti.dto.NotiRequests$SendReq">
+    <insert id="insertNotiHistory"
+            parameterType="com.github.shkim.base.noti.domain.NotiOutbox"
+            useGeneratedKeys="true"
+            keyProperty="seq">
         INSERT INTO noti_history (
                                       merchant_id
                                     , order_id
                                     , amount
-                                    , status
-                                    , send_dt
+                                    , payment_status
+                                    , delivery_status
+                                    , failure_count
+                                    , next_attempt_at
+                                    , created_at
+                                    , updated_at
         ) VALUES (
                    #{merchantId}
                  , #{orderId}
                  , #{amount}
-                 , #{status}
+                 , #{paymentStatus}
+                 , 'PENDING'
+                 , 0
+                 , CURRENT_TIMESTAMP
+                 , CURRENT_TIMESTAMP
                  , CURRENT_TIMESTAMP
                  )
     </insert>
+
+    <select id="findById" resultType="com.github.shkim.base.noti.domain.NotiOutbox">
+        SELECT seq,
+               merchant_id,
+               order_id,
+               amount,
+               payment_status,
+               delivery_status,
+               failure_count,
+               last_error,
+               next_attempt_at,
+               sent_at,
+               created_at,
+               updated_at
+          FROM noti_history
+         WHERE seq = #{seq}
+    </select>
+
+    <select id="findRetryableIds" resultType="long">
+        SELECT seq
+          FROM noti_history
+         WHERE delivery_status IN ('PENDING', 'FAILED')
+           AND failure_count &lt; #{maxAttempts}
+           AND next_attempt_at &lt;= CURRENT_TIMESTAMP
+         ORDER BY next_attempt_at, seq
+         LIMIT #{limit}
+    </select>
+
+    <update id="claimForDelivery">
+        UPDATE noti_history
+           SET next_attempt_at = #{leaseUntil},
+               updated_at = CURRENT_TIMESTAMP
+         WHERE seq = #{seq}
+           AND delivery_status IN ('PENDING', 'FAILED')
+           AND failure_count &lt; #{maxAttempts}
+           AND next_attempt_at &lt;= CURRENT_TIMESTAMP
+    </update>
+
+    <update id="markSuccess">
+        UPDATE noti_history
+           SET delivery_status = 'SUCCESS',
+               last_error = NULL,
+               next_attempt_at = NULL,
+               sent_at = CURRENT_TIMESTAMP,
+               updated_at = CURRENT_TIMESTAMP
+         WHERE seq = #{seq}
+    </update>
+
+    <update id="markFailed">
+        UPDATE noti_history
+           SET delivery_status = 'FAILED',
+               failure_count = failure_count + 1,
+               last_error = #{lastError},
+               next_attempt_at = #{nextAttemptAt},
+               updated_at = CURRENT_TIMESTAMP
+         WHERE seq = #{seq}
+    </update>
 
 </mapper>
