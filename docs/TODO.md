@@ -5,41 +5,46 @@
 ## P0 — 공개·핵심 흐름 차단 요소
 
 - [x] `CachedBodyHttpServletRequest` 적용 후 form-urlencoded 파라미터가 유실되는 문제 수정
-- [x] `CryptoUtils`가 사용하는 `payment` 도메인 키 설정
-- [ ] 모의 암복호화 접두어 대신 검증 가능한 암호화 인터페이스와 local 구현 분리
+- [x] 카드정보 암복호화에 사용하는 `payment` 도메인 키 설정
+- [x] `CryptoService` 인터페이스와 AES-256-GCM 구현으로 모의 접두어 암호화 교체
 - [x] 승인 폼 요청 로그에서 `cardNo`, `expiry`, `pwd2Digit` 마스킹
 - [x] MyBatis DEBUG 파라미터 로그에서 카드번호가 출력되지 않도록 mapper 로그 레벨 제한
 - [x] 암호화된 카드번호를 수용하도록 local DB 컬럼 길이 확장
-- [ ] 결제 승인 성공·실패 통합 테스트 추가
+- [x] 결제 승인 성공·인증·인가·검증 실패 통합 테스트 추가
 - [x] `InquiryServiceTest`의 키 초기화와 기대값을 local 암복호화 정책에 맞게 수정
 - [x] Spring Boot/OWASP/Jib 플러그인과 호환되는 Gradle Wrapper 8.7로 고정
 - [x] 단위 테스트 전체 통과 상태 복구
 - [x] IDE 개인 설정(`.idea/`)을 Git 추적 대상에서 제거
-- [ ] 운영 DB 설정의 fallback 계정·비밀번호를 제거하고 필수 환경 변수로 전환
+- [x] 운영 DB fallback 계정·비밀번호 제거 및 환경 변수 필수화
 
 ## P1 — 기능 정확성·보안
 
-- [ ] API 키 하드코딩 제거: `merchant_info` 조회, 키 해시 저장, 만료·교체 정책 적용
-- [ ] 승인 API 인증 예외 정책 재검토 및 세션에 바인딩된 가맹점·주문 정보 검증
+- [x] API 키 하드코딩 제거: SHA-256 해시 기반 `merchant_info` 활성 가맹점 조회
+- [ ] API 키 만료·복수 키·교체 및 폐기 이력 정책 적용
+- [x] 인증 가맹점과 요청 `merchantId` 소유권 검증
+- [x] 승인 API에서 서버 발급 세션과 멱등성 키 일치 여부 검증
 - [ ] 멱등성 결과를 Redis에 저장해 동일 키 재호출 시 같은 응답 반환
 - [ ] 멱등성 키를 가맹점·API 범위와 조합하고 원자적 상태 전이 적용
 - [ ] `NotiService`의 DB 트랜잭션과 외부 HTTP 호출 분리
 - [ ] Transactional Outbox 또는 메시지 큐로 통지 전달·재시도 보장
 - [ ] `CompletableFuture.runAsync` 대신 관리되는 전용 Executor 사용
-- [ ] 카드번호·유효기간 형식 검증 및 민감정보 저장 최소화
+- [x] 카드번호·유효기간·비밀번호 앞 2자리 형식 검증
+- [ ] 민감정보 저장 최소화 및 보관 기간 정책 정의
 - [ ] 로그의 Authorization 토큰, 카드번호, 비밀번호 필드 마스킹 범위 확대
-- [ ] 공통 예외 로그의 MDC 키를 `trace_id`로 통일해 Trace ID가 `null`로 출력되는 문제 수정
+- [x] 공통 예외 로그의 MDC 키를 `trace_id`로 통일
 - [ ] `X-Forwarded-For` 신뢰 프록시 정책을 정의해 Rate Limit 우회 방지
 - [ ] CORS 허용 출처를 프로파일별 환경 변수로 분리
 
 ## P2 — 테스트·운영성
 
-- [ ] `InquiryService` 미조회·복호화 분기 테스트 추가
-- [ ] Controller validation 및 공통 예외 응답 테스트 추가
-- [ ] 인증 필터의 401/403/예외 경로 테스트 추가
-- [ ] Redis 멱등성 동시성 테스트와 Bucket4j 통합 테스트 추가
-- [ ] Circuit Breaker 상태 전이 및 fallback 테스트 추가
-- [ ] `/health` 정상·파일 없음·DB 장애 시나리오 테스트 추가
+- [x] `InquiryService` 정상·미조회·복호화 분기 테스트 추가
+- [x] Cert Controller validation 및 공통 예외 응답 통합 테스트 추가
+- [x] 인증 필터의 401/403/성공 경로 테스트 추가
+- [x] Redis 멱등성 잠금 분기와 Bucket4j 429 통합 테스트 추가
+- [ ] Redis 멱등성 실제 동시성 테스트 추가
+- [x] Circuit Breaker 상태 전이 및 fallback 테스트 추가
+- [x] `/health` 정상·파일 없음 시나리오 테스트 추가
+- [ ] `/health` DB 장애 시나리오 테스트 추가
 - [ ] 실제 KMS 클라이언트 구현과 기동 실패 정책 정의
 - [ ] Actuator 노출 범위와 인증 정책 설정
 - [ ] 구조화 로그, 메트릭, 알림(Webhook 등) 연동
@@ -63,7 +68,12 @@
 
 ## 2026-12-23 검증 기록
 
-- Java 21 / Gradle Wrapper 8.7: 컴파일 성공, 단위 테스트 4건 통과
+- Java 21 / Gradle Wrapper 8.7: 컴파일 성공, 단위·통합 테스트 27건 통과
+- API 키 원문 하드코딩 제거, SHA-256 해시 기반 활성 가맹점 조회 확인
+- 인증 가맹점과 요청 가맹점 불일치 시 403 응답 확인
+- AES-256-GCM 암복호화 및 랜덤 IV 검증
+- 중복 주문 409, 필수 파라미터 누락 400, Rate Limit 429 응답 검증
+- Circuit Breaker Open 상태 전이와 헬스체크 503/200 검증
 - local 기동 성공: H2, Embedded Redis, Swagger 초기화 확인
 - API 확인: 조회 200, 세션 발급 200, 결제창 200
 - 승인 확인: form-urlencoded 요청 200, 원장 저장 및 fallback 통지 실행

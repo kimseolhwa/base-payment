@@ -1,0 +1,299 @@
+package com.github.shkim.base.cert;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.util.Set;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "health.check.file.path=build/test-l4check.txt")
+@AutoConfigureMockMvc
+@ActiveProfiles("local")
+class CertFlowIntegrationTest {
+
+    private static final String AUTHORIZATION = "Bearer sec_test_abc123";
+    private static final String TEST_ORDER_ID = "INTEGRATION-CERT-001";
+    private static final Path HEALTH_FILE = Path.of("build/test-l4check.txt");
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @AfterEach
+    void cleanUp() {
+        jdbcTemplate.update("DELETE FROM payment_history WHERE order_id LIKE 'INTEGRATION-%'");
+        jdbcTemplate.update("DELETE FROM noti_history WHERE order_id LIKE 'INTEGRATION-%'");
+        Set<String> sessionKeys = redisTemplate.keys("payment:session:*");
+        if (sessionKeys != null && !sessionKeys.isEmpty()) {
+            redisTemplate.delete(sessionKeys);
+        }
+        circuitBreakerRegistry.circuitBreaker("externalApi").reset();
+        try {
+            Files.deleteIfExists(HEALTH_FILE);
+        } catch (Exception e) {
+            throw new IllegalStateException("테스트 헬스체크 파일을 정리할 수 없습니다.", e);
+        }
+    }
+
+    @Test
+    @DisplayName("인증된 가맹점은 세션 생성부터 결제 승인까지 완료한다")
+    void completesPaymentFlow() throws Exception {
+        String sessionId = createSession("TEST_M001", TEST_ORDER_ID);
+
+        mockMvc.perform(get("/cert/payment").param("sessionId", sessionId))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/cert/approve")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("sessionId", sessionId)
+                        .param("Idempotency-Key", sessionId)
+                        .param("cardNo", "4111111111111111")
+                        .param("expiry", "1228")
+                        .param("pwd2Digit", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resCd").value("0000"));
+
+        String encryptedCardNo = jdbcTemplate.queryForObject(
+                "SELECT card_no FROM payment_history WHERE merchant_id = ? AND order_id = ?",
+                String.class, "TEST_M001", TEST_ORDER_ID);
+        assertThat(encryptedCardNo)
+                .startsWith("v1:")
+                .doesNotContain("4111111111111111");
+    }
+
+    @Test
+    @DisplayName("API 키가 없거나 유효하지 않으면 세션 생성을 거부한다")
+    void rejectsUnauthenticatedSessionCreation() throws Exception {
+        String body = sessionRequest("TEST_M001", TEST_ORDER_ID);
+
+        mockMvc.perform(post("/api/v1/cert/session")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/cert/session")
+                        .header("Authorization", "Bearer invalid-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("인증 가맹점과 요청 가맹점이 다르면 접근을 거부한다")
+    void rejectsDifferentMerchant() throws Exception {
+        mockMvc.perform(post("/api/v1/cert/session")
+                        .header("Authorization", AUTHORIZATION)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("OTHER_MERCHANT", TEST_ORDER_ID)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.res_cd").value("4030"));
+    }
+
+    @Test
+    @DisplayName("결제 세션과 멱등성 키가 다르면 승인을 거부한다")
+    void rejectsMismatchedIdempotencyKey() throws Exception {
+        String sessionId = createSession("TEST_M001", TEST_ORDER_ID);
+
+        mockMvc.perform(post("/api/v1/cert/approve")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("sessionId", sessionId)
+                        .param("Idempotency-Key", "different-key")
+                        .param("cardNo", "4111111111111111")
+                        .param("expiry", "1228")
+                        .param("pwd2Digit", "12"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("카드 입력 형식이 올바르지 않으면 승인을 거부한다")
+    void rejectsInvalidCardInput() throws Exception {
+        String sessionId = createSession("TEST_M001", TEST_ORDER_ID);
+
+        mockMvc.perform(post("/api/v1/cert/approve")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("sessionId", sessionId)
+                        .param("Idempotency-Key", sessionId)
+                        .param("cardNo", "1234")
+                        .param("expiry", "1399")
+                        .param("pwd2Digit", "ab"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.res_cd").value("4001"));
+    }
+
+    @Test
+    @DisplayName("존재하지 않거나 만료된 세션은 승인을 거부한다")
+    void rejectsMissingSession() throws Exception {
+        mockMvc.perform(post("/api/v1/cert/approve")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("sessionId", "expired-session")
+                        .param("Idempotency-Key", "expired-session")
+                        .param("cardNo", "4111111111111111")
+                        .param("expiry", "1228")
+                        .param("pwd2Digit", "12"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("멱등성 키가 없으면 승인을 거부한다")
+    void rejectsMissingIdempotencyKey() throws Exception {
+        String sessionId = createSession("TEST_M001", TEST_ORDER_ID);
+
+        mockMvc.perform(post("/api/v1/cert/approve")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("sessionId", sessionId)
+                        .param("cardNo", "4111111111111111")
+                        .param("expiry", "1228")
+                        .param("pwd2Digit", "12"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("같은 가맹점 주문을 다시 승인하면 409를 반환한다")
+    void rejectsDuplicateOrder() throws Exception {
+        String firstSessionId = createSession("TEST_M001", TEST_ORDER_ID);
+        approve(firstSessionId).andExpect(status().isOk());
+
+        String secondSessionId = createSession("TEST_M001", TEST_ORDER_ID);
+        approve(secondSessionId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.res_cd").value("4090"));
+    }
+
+    @Test
+    @DisplayName("헬스체크 파일과 DB 상태에 따라 503 또는 200을 반환한다")
+    void checksHealthFileAndDatabase() throws Exception {
+        Files.deleteIfExists(HEALTH_FILE);
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isServiceUnavailable());
+
+        Files.createDirectories(HEALTH_FILE.getParent());
+        Files.createFile(HEALTH_FILE);
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("같은 IP의 조회 API가 초당 제한을 초과하면 429를 반환한다")
+    void appliesDistributedRateLimit() throws Exception {
+        String inquiryBody = "{\"merchantId\":\"TEST_M001\",\"orderId\":\"ORD202603230001\"}";
+        boolean rateLimited = false;
+
+        for (int i = 0; i < 30; i++) {
+            MvcResult result = mockMvc.perform(post("/api/v1/inquiry/payment")
+                            .header("Authorization", AUTHORIZATION)
+                            .header("X-Forwarded-For", "198.51.100.77")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(inquiryBody))
+                    .andReturn();
+            if (result.getResponse().getStatus() == 429) {
+                rateLimited = true;
+                break;
+            }
+        }
+
+        assertThat(rateLimited).isTrue();
+    }
+
+    @Test
+    @DisplayName("외부 통지 실패가 누적되면 Circuit Breaker가 열린다")
+    void opensCircuitBreakerAfterNotificationFailures() throws Exception {
+        CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker("externalApi");
+
+        for (int i = 0; i < 5; i++) {
+            String body = objectMapper.writeValueAsString(new NotificationRequest(
+                    "TEST_M001", "INTEGRATION-NOTI-" + i, 1_000, "SUCCESS"));
+            mockMvc.perform(post("/api/v1/noti/send")
+                            .header("Authorization", AUTHORIZATION)
+                            .header("X-Forwarded-For", "198.51.100.88")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isOk());
+        }
+
+        assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+    }
+
+    private String createSession(String merchantId, String orderId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/cert/session")
+                        .header("Authorization", AUTHORIZATION)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest(merchantId, orderId)))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("X-Trace-Id"))
+                .andReturn();
+
+        JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
+        return response.get("data").asText();
+    }
+
+    private ResultActions approve(String sessionId) throws Exception {
+        return mockMvc.perform(post("/api/v1/cert/approve")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("sessionId", sessionId)
+                .param("Idempotency-Key", sessionId)
+                .param("cardNo", "4111111111111111")
+                .param("expiry", "1228")
+                .param("pwd2Digit", "12"));
+    }
+
+    private String sessionRequest(String merchantId, String orderId) throws Exception {
+        return objectMapper.writeValueAsString(new SessionRequest(
+                merchantId,
+                orderId,
+                1_000,
+                "통합 테스트 상품",
+                "http://localhost:3000/callback"
+        ));
+    }
+
+    private record SessionRequest(
+            String merchantId,
+            String orderId,
+            int amount,
+            String productName,
+            String returnUrl
+    ) {
+    }
+
+    private record NotificationRequest(
+            String merchantId,
+            String orderId,
+            int amount,
+            String status
+    ) {
+    }
+}
