@@ -4,9 +4,12 @@ import com.github.shkim.base.common.util.MessageUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -53,11 +56,33 @@ public class GlobalExceptionHandler {
         return createJsonResponse(HttpStatus.BAD_REQUEST, ResponseCode.VALIDATION_ERROR.getCode(), errorMessage);
     }
 
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<Map<String, Object>> handleMissingRequestParameter(
+            MissingServletRequestParameterException e) {
+        log.warn("[API Missing Parameter] {}", e.getParameterName());
+        return createJsonResponse(
+                HttpStatus.BAD_REQUEST,
+                ResponseCode.VALIDATION_ERROR.getCode(),
+                "필수 파라미터가 누락되었습니다: " + e.getParameterName());
+    }
+
     @ExceptionHandler(IdempotencyException.class)
     public ResponseEntity<Map<String, Object>> handleIdempotencyException(IdempotencyException e, HttpServletRequest request) {
         log.warn("[API Idempotency Error] {}", e.getMessage());
         String resMsg = messageUtils.getMessage(ResponseCode.CONFLICT.getMessageKey());
         return createJsonResponse(HttpStatus.CONFLICT, ResponseCode.CONFLICT.getCode(), resMsg);
+    }
+
+    @ExceptionHandler(MerchantAuthorizationException.class)
+    public ResponseEntity<Map<String, Object>> handleMerchantAuthorizationException(MerchantAuthorizationException e) {
+        log.warn("[API Authorization Error] {}", e.getMessage());
+        return createJsonResponse(HttpStatus.FORBIDDEN, "4030", "요청한 가맹점 리소스에 접근할 수 없습니다.");
+    }
+
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicateKeyException(DuplicateKeyException e) {
+        log.warn("[API Duplicate Resource] 이미 처리된 주문입니다.");
+        return createJsonResponse(HttpStatus.CONFLICT, ResponseCode.CONFLICT.getCode(), "이미 처리된 주문입니다.");
     }
 
     // 처리율 제한 초과 예외 처리 (429 Too Many Requests)
@@ -69,7 +94,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleAllException(Exception e, HttpServletRequest request) {
-        String traceId = (String) request.getAttribute("traceId");
+        String traceId = MDC.get("trace_id");
         log.error("[API System Error] TraceID: {} | URI: {} {} | Message: {}",
                 traceId, request.getMethod(), request.getRequestURI(), e.getMessage(), e);
 

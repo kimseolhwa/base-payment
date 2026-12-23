@@ -2,7 +2,7 @@ package com.github.shkim.base.inquiry.service;
 
 import com.github.shkim.base.common.exception.DataNotFoundException;
 import com.github.shkim.base.common.exception.ResponseCode;
-import com.github.shkim.base.common.util.CryptoUtils;
+import com.github.shkim.base.common.crypto.CryptoService;
 import com.github.shkim.base.common.util.MessageUtils;
 import com.github.shkim.base.inquiry.dto.InquiryRequests;
 import com.github.shkim.base.inquiry.dto.InquiryResponse;
@@ -28,6 +28,7 @@ public class InquiryService {
 
     private final InquiryMapper inquiryMapper;
     private final MessageUtils messageUtils;
+    private final CryptoService cryptoService;
 
     /**
      * 결제 상세 내역 단건 조회 수행.
@@ -50,11 +51,11 @@ public class InquiryService {
             throw new DataNotFoundException("해당 주문 ID(" + request.orderId() + ")의 결제 내역이 존재하지 않습니다.");
         }
 
-        // CryptoUtils를 활용하여 카드번호(card_no) 등 민감 정보 복호화 로직 적용
+        // CryptoService를 활용하여 카드번호(card_no) 등 민감 정보 복호화
         if (resultData.containsKey("card_no") && resultData.get("card_no") != null) {
             String encryptedCardNo = String.valueOf(resultData.get("card_no"));
             // 도메인 키 "payment"는 예시이며, 실제 KMS 키에 맞게 조정 필요
-            String decryptedCardNo = CryptoUtils.decrypt("payment", encryptedCardNo);
+            String decryptedCardNo = cryptoService.decrypt("payment", encryptedCardNo);
             resultData.put("card_no", decryptedCardNo);
         }
 

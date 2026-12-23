@@ -10,11 +10,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,9 +33,7 @@ import java.util.Map;
 public class MerchantAuthenticationFilter extends OncePerRequestFilter {
 
     private final ObjectMapper objectMapper;
-    // 향후 실제 DB나 캐시에서 검증 로직을 분리하기 위해 Service 객체를 주입받는 것을 권장합니다.
-    // 여기서는 예시로 하드코딩된 SecretKey(TEST_M001 가맹점)를 대조합니다.
-    private static final String MOCK_SECRET_KEY = "sec_test_abc123"; 
+    private final MerchantCredentialService merchantCredentialService;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull FilterChain filterChain)
@@ -57,17 +58,24 @@ public class MerchantAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 3. 토큰(Secret Key) 검증
+        // 3. API 키 해시 기반 활성 가맹점 검증
         String token = authHeader.substring(7);
-        // TODO: 실제 환경에서는 DB의 merchant_info 테이블에서 token을 조회하여 검증하는 로직(MerchantService 등) 연동
-        if (!MOCK_SECRET_KEY.equals(token)) {
-            log.warn("[Authentication] 유효하지 않은 API 키 접근. Token: {}", token);
+        String merchantId = merchantCredentialService.authenticate(token).orElse(null);
+        if (!StringUtils.hasText(merchantId)) {
+            log.warn("[Authentication] 유효하지 않은 API 키 접근. URI: {}", requestURI);
             sendErrorResponse(response, HttpStatus.FORBIDDEN, "유효하지 않은 가맹점 인증 키입니다.");
             return;
         }
 
-        // 인증 성공 시 다음 필터로 진행
-        filterChain.doFilter(request, response);
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(merchantId, null, Collections.emptyList());
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        try {
+            filterChain.doFilter(request, response);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     /**

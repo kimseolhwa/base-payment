@@ -1,5 +1,6 @@
 package com.github.shkim.base.inquiry.controller;
 
+import com.github.shkim.base.common.security.MerchantAuthorizationService;
 import com.github.shkim.base.inquiry.service.InquiryService;
 import com.github.shkim.base.inquiry.dto.InquiryRequests;
 import com.github.shkim.base.inquiry.dto.InquiryResponse;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class InquiryController {
 
     private final InquiryService inquiryService;
+    private final MerchantAuthorizationService merchantAuthorizationService;
 
     /**
      * 주문 ID 기반 결제 상세 내역 조회 수행.
@@ -38,6 +40,7 @@ public class InquiryController {
     @Operation(summary = "결제 상세 내역 조회", description = "가맹점 ID와 주문 ID를 기반으로 결제 상세 내역을 조회합니다.")
     @PostMapping("/payment")
     public ResponseEntity<InquiryResponse> getPaymentDetail(@Valid @RequestBody InquiryRequests.PaymentDetailReq request) {
+        merchantAuthorizationService.verifyMerchant(request.merchantId());
         log.info("[Inquiry] 결제 내역 조회 요청: merchantId={}, orderId={}", request.merchantId(), request.orderId());
 
         InquiryResponse response = inquiryService.getPaymentDetail(request);

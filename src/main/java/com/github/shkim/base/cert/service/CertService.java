@@ -5,9 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.shkim.base.cert.dto.CertRequests;
 import com.github.shkim.base.cert.dto.CertResponse;
 import com.github.shkim.base.cert.mapper.PaymentMapper;
+import com.github.shkim.base.common.crypto.CryptoService;
 import com.github.shkim.base.common.exception.DataNotFoundException;
+import com.github.shkim.base.common.exception.IdempotencyException;
 import com.github.shkim.base.common.exception.ResponseCode;
-import com.github.shkim.base.common.util.CryptoUtils;
 import com.github.shkim.base.common.util.MessageUtils;
 import com.github.shkim.base.noti.dto.NotiRequests;
 import com.github.shkim.base.noti.service.NotiService;
@@ -36,6 +37,7 @@ public class CertService {
     private final MessageUtils messageUtils;
     private final PaymentMapper paymentMapper;
     private final NotiService notiService; // 비동기 노티 발송용
+    private final CryptoService cryptoService;
 
     // 결제 세션 만료 시간 (5분)
     private static final Duration SESSION_TTL = Duration.ofMinutes(5);
@@ -90,7 +92,11 @@ public class CertService {
      * @return 승인 결과
      */
     @Transactional
-    public CertResponse approvePayment(CertRequests.ApprovePaymentReq request) {
+    public CertResponse approvePayment(CertRequests.ApprovePaymentReq request, String idempotencyKey) {
+        if (!request.sessionId().equals(idempotencyKey)) {
+            throw new IdempotencyException("결제 세션과 멱등성 키가 일치하지 않습니다.");
+        }
+
         // 1. Redis에서 원본 주문 정보 복원
         CertRequests.CreateSessionReq sessionData = getPaymentSession(request.sessionId());
 
@@ -99,7 +105,7 @@ public class CertService {
         String mockApprovalCode = "AP" + System.currentTimeMillis(); // 가짜 승인번호 생성
 
         // 카드번호 암호화 (KMS 연동 모방)
-        String encryptedCardNo = CryptoUtils.encrypt("payment", request.cardNo());
+        String encryptedCardNo = cryptoService.encrypt("payment", request.cardNo());
 
         // 3. 결제 원장(DB)에 승인 데이터 적재
         Map<String, Object> params = new HashMap<>();
