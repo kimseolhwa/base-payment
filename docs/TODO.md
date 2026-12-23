@@ -33,11 +33,12 @@
 - [x] lease 선점과 스케줄러로 실패 통지 최대 5회 재시도
 - [ ] 최대 재시도 초과 통지의 운영자 재처리·알림 기능 추가
 - [x] 카드번호·유효기간·비밀번호 앞 2자리 형식 검증
-- [ ] 민감정보 저장 최소화 및 보관 기간 정책 정의
-- [ ] 로그의 Authorization 토큰, 카드번호, 비밀번호 필드 마스킹 범위 확대
+- [x] 민감정보 비저장·TTL·운영 보관기간 검토 원칙 문서화
+- [ ] 운영 보관기간 확정 후 DB 데이터 자동 파기 작업 구현
+- [x] 로그의 Authorization 토큰, API 키, 카드번호, 비밀번호 필드 마스킹 범위 확대
 - [x] 공통 예외 로그의 MDC 키를 `trace_id`로 통일
-- [ ] `X-Forwarded-For` 신뢰 프록시 정책을 정의해 Rate Limit 우회 방지
-- [ ] CORS 허용 출처를 프로파일별 환경 변수로 분리
+- [x] `X-Forwarded-For` 신뢰 프록시 CIDR 정책을 적용해 Rate Limit 우회 방지
+- [x] CORS 허용 출처를 local 기본값과 운영 환경 변수로 분리
 
 ## P2 — 테스트·운영성
 
@@ -45,14 +46,15 @@
 - [x] Cert Controller validation 및 공통 예외 응답 통합 테스트 추가
 - [x] 인증 필터의 401/403/성공 경로 테스트 추가
 - [x] Redis 멱등성 잠금 분기와 Bucket4j 429 통합 테스트 추가
-- [ ] Redis 멱등성 실제 동시성 테스트 추가
+- [x] Redis 멱등성 실제 동시성 테스트 추가
 - [x] Circuit Breaker 상태 전이 및 fallback 테스트 추가
 - [x] `/health` 정상·파일 없음 시나리오 테스트 추가
-- [ ] `/health` DB 장애 시나리오 테스트 추가
+- [x] `/health` DB 장애 시나리오 테스트 추가
 - [ ] 실제 KMS 클라이언트 구현과 기동 실패 정책 정의
 - [ ] Actuator 노출 범위와 인증 정책 설정
 - [ ] 구조화 로그, 메트릭, 알림(Webhook 등) 연동
-- [ ] GitHub Actions에 `./gradlew test`와 의존성 취약점 검사를 추가
+- [x] GitHub Actions에 `./gradlew clean test`와 의존성 취약점 검사를 추가
+- [ ] Gradle 9 전환 전 deprecation 경고 제거
 
 ## P3 — 저장소·문서
 
@@ -61,7 +63,8 @@
 - [ ] 브랜치 보호와 Pull Request 템플릿 설정
 - [ ] API 응답 예시와 결제창 스크린샷 추가
 - [ ] 운영 구성 예시를 실제 비밀값 없이 별도 문서화
-- [ ] 커밋 전 secret scanning 도구(gitleaks 등) 자동화
+- [x] GitHub Actions 전체 이력 gitleaks 검사와 Dependabot 자동화
+- [ ] 원격 저장소 첫 Security 워크플로 실행 결과 확인
 
 ## 완료 기준
 
@@ -72,7 +75,7 @@
 
 ## 2026-12-23 검증 기록
 
-- Java 21 / Gradle Wrapper 8.7: 컴파일 성공, 단위·통합 테스트 34건 통과
+- Java 21 / Gradle Wrapper 8.7: 컴파일 성공, 단위·통합 테스트 44건 통과
 - API 키 원문 하드코딩 제거, SHA-256 해시 기반 활성 가맹점 조회 확인
 - 인증 가맹점과 요청 가맹점 불일치 시 403 응답 확인
 - AES-256-GCM 암복호화 및 랜덤 IV 검증
@@ -80,6 +83,8 @@
 - Circuit Breaker Open 상태 전이와 헬스체크 503/200 검증
 - 완료된 결제 요청 재호출 시 원장 중복 저장 없이 동일 응답 반환 검증
 - 승인 원장과 통지 Outbox 동시 저장, 통지 성공·실패 상태 전이와 재시도 검증
+- 동일 멱등성 키 동시 승인 시 결제 원장과 Outbox가 각각 1건만 저장되는지 검증
+- 신뢰 프록시·CORS·인증정보 마스킹 및 DB 장애 헬스체크 검증
 - local 기동 성공: H2, Embedded Redis, Swagger 초기화 확인
 - API 확인: 조회 200, 세션 발급 200, 결제창 200
 - 승인 확인: form-urlencoded 요청 200, 원장과 통지 Outbox 저장 및 비동기 전달 실행

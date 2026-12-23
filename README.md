@@ -1,5 +1,8 @@
 # Base Payment
 
+[![CI](https://github.com/kimseolhwa/base-payment/actions/workflows/ci.yml/badge.svg)](https://github.com/kimseolhwa/base-payment/actions/workflows/ci.yml)
+[![Security](https://github.com/kimseolhwa/base-payment/actions/workflows/security.yml/badge.svg)](https://github.com/kimseolhwa/base-payment/actions/workflows/security.yml)
+
 Spring Boot로 결제 조회, 결과 통지, 결제창 세션·승인 흐름을 실습한 백엔드 포트폴리오 프로젝트입니다. 로컬 환경에서는 H2와 Embedded Redis를 사용해 별도 인프라 없이 주요 흐름을 확인할 수 있습니다.
 
 > 이 저장소는 결제 시스템의 구조와 장애 대응 방식을 학습하기 위한 예제입니다. 실제 PG 연동, 운영용 키 관리, 완전한 인증·인가 및 결제 규정 준수를 포함한 상용 결제 시스템은 아닙니다.
@@ -15,7 +18,7 @@ Spring Boot로 결제 조회, 결과 통지, 결제창 세션·승인 흐름을 
 | 중복 요청 방지 | 구현 | 가맹점·API 범위의 Redis 처리 상태와 성공 응답을 저장해 동일 요청에 재사용 |
 | API 인증 | 데모 구현 | API 키 SHA-256 해시로 활성 가맹점을 조회하고 요청 `merchantId`의 소유권 검증 |
 | 처리율 제한 | 구현 | 조회·통지 API에 IP/URI 기준 Redis Bucket4j 적용 |
-| 운영 배포 | 미구현 | CI/CD, 운영 KMS, 외부 Redis/MySQL 구성과 모니터링 연동 필요 |
+| 운영 자동화 | 부분 구현 | 테스트·의존성·비밀정보 검사는 자동화. 배포, 운영 KMS와 모니터링 연동은 미구현 |
 
 세부 상태와 제약은 [기능 명세](docs/FEATURES.md), 후속 작업은 [TODO](docs/TODO.md)에서 확인할 수 있습니다.
 
@@ -84,7 +87,7 @@ src/main/resources/
 
 ## 테스트
 
-2026-12-23 Java 21 / Gradle 8.7 기준 **단위·통합 테스트 34건이 모두 통과**했습니다. 가맹점 인증·인가, AES-GCM 암복호화, 결제 세션·승인, 중복 주문, 멱등성 응답 재사용, 통지 상태 전이·재시도, 처리율 제한, Circuit Breaker 상태 전이와 헬스체크를 검증합니다. Redis 실제 동시성 테스트와 DB 장애 헬스체크는 후속 과제입니다.
+2026-12-23 Java 21 / Gradle 8.7 기준 **단위·통합 테스트 44건이 모두 통과**했습니다. 가맹점 인증·인가, AES-GCM 암복호화, 결제 세션·승인, Redis 멱등성 동시성, 통지 lease·재시도 한계, 신뢰 프록시, CORS, Circuit Breaker와 DB 장애 헬스체크를 검증합니다.
 
 ### 로컬 실행 확인 (2026-12-23)
 
@@ -101,6 +104,7 @@ src/main/resources/
 
 - 요청 단위 `trace_id` 생성과 MDC 기반 로그 상관관계
 - 요청/응답 로깅과 카드번호·유효기간·비밀번호 마스킹
+- Authorization·API 키 마스킹과 신뢰 프록시 기반 클라이언트 IP 해석
 - API 키 해시 조회와 인증 가맹점 리소스 소유권 검증
 - AES-256-GCM 기반 카드번호 암복호화 경계
 - 요청 지문을 포함한 Redis 멱등성 상태와 완료 응답 재사용
@@ -108,6 +112,7 @@ src/main/resources/
 - Spring 관리 통지 Executor와 외부 호출용 커넥션 풀, Circuit Breaker
 - API·View 예외 처리 분리
 - Graceful shutdown, 보안 헤더, CORS, OpenAPI 프로파일 분리
+- GitHub Actions 테스트, 의존성 검토, Gitleaks 및 Dependabot 자동화
 
 ## 알려진 제약
 

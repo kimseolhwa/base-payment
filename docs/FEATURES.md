@@ -73,15 +73,18 @@
 | 브라우저 승인 검증 | 구현 | 서버 발급 세션 ID와 멱등성 키 일치 여부 및 일회성 세션 검증 |
 | 키 만료·교체 | 미구현 | 복수 API 키, 만료일, 폐기 이력 관리 없음 |
 | 멱등성 처리 | 구현 | 가맹점/세션·API·멱등성 키 범위의 Redis 상태 관리, 요청 지문 검증, 완료 응답 24시간 재사용 |
-| 처리율 제한 | 구현 | 조회·통지 API에 IP/URI별 초당 10건 적용 |
+| 처리율 제한 | 구현 | 신뢰 프록시 체인으로 확정한 IP와 URI 기준 조회·통지 API 초당 10건 적용 |
 | 요청 추적 | 구현 | `trace_id` 생성 및 MDC 저장, 응답 헤더 전달 |
-| 민감정보 마스킹 | 부분 구현 | 승인 폼의 `cardNo`, `expiry`, `pwd2Digit` 마스킹 및 MyBatis 파라미터 로그 차단. 전체 필드 정책은 추가 확장 필요 |
+| 민감정보 마스킹 | 구현 | 카드정보·비밀번호·Authorization·API 키 계열 필드를 요청·응답·외부 연동 로그에서 마스킹 |
 | XSS 대응 | 부분 구현 | 파라미터·헤더 정제와 JSON 문자 이스케이프 적용. JSON 요청 본문 정제 범위는 별도 검증 필요 |
 | 보안 헤더 | 구현 | 공통 필터에서 응답 헤더 설정 |
 | OpenAPI | 구현 | local에서만 활성화, 운영 기본 비활성화 |
+| CORS | 구현 | local 기본 출처와 운영 `CORS_ALLOWED_ORIGINS` 환경 변수를 분리하고 미설정 시 기본 거부 |
+| 신뢰 프록시 | 구현 | 설정된 CIDR에서 전달된 `X-Forwarded-For`만 역순 검증해 사용 |
 | L4 헬스체크 | 구현 | 파일 존재와 DB 연결을 함께 확인 |
 | KMS | 부분 구현 | AES-GCM 암호화 경계는 구현. 실제 KMS HTTP 호출과 키 회전은 모의 구현 |
 | 로컬 DB/Redis | 구현 | H2 및 Embedded Redis 구성 |
+| CI·보안 검사 | 구현 | Java 21 전체 테스트, Dependency Review·제출, Gitleaks, Dependabot 구성 |
 
 ## 5. 테스트 현황
 
@@ -89,15 +92,17 @@
 | --- | --- |
 | `InquiryService` 정상·미조회 | 테스트 2건 통과 |
 | 통지 Outbox·상태 전이·재시도 | 테스트 5건 통과 |
-| `MaskingUtil` 승인 폼·Map 마스킹 | 테스트 2건 통과 |
+| `MaskingUtil` 카드·인증정보·헤더 마스킹 | 테스트 4건 통과 |
+| 신뢰 프록시 클라이언트 IP 해석 | 테스트 3건 통과 |
 | 가맹점 Credential·Authorization·Filter | 테스트 6건 통과 |
 | AES-GCM 암복호화 | 테스트 2건 통과 |
-| 결제 세션·승인 및 인프라 통합 흐름 | 테스트 11건 통과 |
+| 결제 세션·동시 승인 및 인프라 통합 흐름 | 테스트 15건 통과 |
 | `IdempotencyAspect` 상태 전이·응답 재사용 | 테스트 6건 통과 |
 | 예외·검증 분기 | 인증·인가·카드 형식·멱등성 불일치 검증 |
 | Controller / Security Filter | 인증 필터와 Cert API 통합 검증 |
 | Redis 멱등성 / Rate Limit | 잠금 분기 단위 테스트 및 Bucket4j 429 통합 테스트 통과 |
 | Circuit Breaker | 실제 외부 통지 실패 누적 후 Closed → Open 상태 전이 통합 테스트 통과 |
+| 장애 복구 | DB 장애 헬스체크, 통지 lease 만료·최대 재시도 제외 검증 |
 | 애플리케이션 기동 통합 테스트 | local 프로파일 Spring Context 기동 검증 |
 
-2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 34건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.
+2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 44건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.
