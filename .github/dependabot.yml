@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Java 및 Gradle 플러그인 업데이트를 주 단위로 검토한다.
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 5
+
+  # 워크플로 액션의 런타임과 보안 패치를 함께 추적한다.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:30"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 5
