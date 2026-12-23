@@ -1,11 +1,14 @@
 package com.github.shkim.base.inquiry.service;
 
 import com.github.shkim.base.common.exception.ResponseCode;
+import com.github.shkim.base.common.config.KmsKeyLoader;
 import com.github.shkim.base.common.util.MessageUtils;
 import com.github.shkim.base.inquiry.dto.InquiryRequests;
 import com.github.shkim.base.inquiry.dto.InquiryResponse;
 import com.github.shkim.base.inquiry.mapper.InquiryMapper;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,6 +27,8 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class InquiryServiceTest {
 
+    private static final String PAYMENT_TEST_KEY = "TEST_PAYMENT_KEY";
+
     @Mock
     private InquiryMapper inquiryMapper;
 
@@ -32,6 +37,16 @@ class InquiryServiceTest {
 
     @InjectMocks
     private InquiryService inquiryService;
+
+    @BeforeEach
+    void setUpPaymentKey() {
+        KmsKeyLoader.KEY_CACHE.put("payment", PAYMENT_TEST_KEY);
+    }
+
+    @AfterEach
+    void clearPaymentKey() {
+        KmsKeyLoader.KEY_CACHE.remove("payment");
+    }
 
     @Test
     @DisplayName("결제 내역 조회 성공 테스트 - DB에서 데이터를 정상적으로 가져와 응답 객체로 변환한다.")
@@ -43,7 +58,7 @@ class InquiryServiceTest {
         mockDbResult.put("AMOUNT", 50000);
         mockDbResult.put("STATUS", "SUCCESS");
         // 복호화 테스트를 위해 암호화된 더미 카드번호 추가
-        mockDbResult.put("card_no", "[ENCRYPTED_WITH_null]12345678");
+        mockDbResult.put("card_no", "[ENCRYPTED_WITH_" + PAYMENT_TEST_KEY + "]12345678");
 
         // 매퍼 및 MessageUtils Mocking
         given(inquiryMapper.selectPaymentDetail(any(InquiryRequests.PaymentDetailReq.class))).willReturn(mockDbResult);

@@ -47,6 +47,10 @@ public class MaskingUtil {
         RULES.add(new MaskingRule("cash_id_info", ".*", -1, -1, true));
         RULES.add(new MaskingRule("cash_tax_no", ".*", -1, -1, true));
         RULES.add(new MaskingRule("cardNumber", ".*", 4, 12, false));
+        RULES.add(new MaskingRule("cardNo", ".*", 4, 12, false));
+        RULES.add(new MaskingRule("card_no", ".*", 4, 12, false));
+        RULES.add(new MaskingRule("expiry", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("pwd2Digit", ".*", -1, -1, true));
     }
 
     /**

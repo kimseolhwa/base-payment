@@ -73,6 +73,7 @@ app:
     key-sets:
       pg: "KSET_PG_001"
       cert: "KSET_CERT_002"
+      payment: "KSET_PAYMENT_003"
 
 cors:
   allowed-origins: "http://localhost:3000" # 프론트엔드 연동 도메인 허용

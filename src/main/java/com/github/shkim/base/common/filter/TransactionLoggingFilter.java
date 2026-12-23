@@ -22,9 +22,11 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 전 구간 트랜잭션 추적 및 API 요청/응답 로깅을 담당하는 최상단 서블릿 필터.
@@ -86,12 +88,11 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
             stopWatch.stop();
 
             // 4. Request 로깅
-            String rawRequestBody = new String(cachingRequest.getCachedBody(), StandardCharsets.UTF_8);
-            String maskedRequestBody = getMaskedJsonPayload(rawRequestBody);
+            String maskedRequestPayload = getMaskedRequestPayload(cachingRequest);
 
             log.info("[REQUEST] IP: {} | URI: {} | Method: {} | Payload: {}",
                     clientIp, request.getRequestURI(), request.getMethod(),
-                    !StringUtils.hasText(maskedRequestBody) ? request.getQueryString() : maskedRequestBody);
+                    maskedRequestPayload);
 
             // 5. Response 로깅
             String contentType = response.getContentType();
@@ -117,7 +118,7 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
      * 기존 요청에서 전달된 trace_id가 있는지 확인하고, 없을 경우 merchantId 기반으로 새 식별자 생성 수행.
      *
      * @param request 캐싱된 HTTP 요청 래퍼 객체
-     * @return 10자리의 고유 트랜잭션 식별자 (trace_id)
+     * @return 20자리의 고유 트랜잭션 식별자 (trace_id)
      */
     private String resolveOrGenerateTraceId(CachedBodyHttpServletRequest request) {
         // Header 또는 파라미터로 넘겨준 기존 trace_id가 있는지 확인
@@ -132,20 +133,20 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
 
         // 없다면 신규 생성
         String merchantId = extractMerchantId(request);
-        String random5 = UUID.randomUUID().toString().replace("-", "").substring(0, 5).toUpperCase();
+        String random15 = UUID.randomUUID().toString().replace("-", "").substring(0, 15).toUpperCase();
 
         if (!StringUtils.hasText(merchantId)) {
-            // merchantId 없으면 랜덤 10자리
-            return UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
+            // merchantId 없으면 랜덤 20자리
+            return UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
         } else {
-            // merchantId 있으면: merchantId 5자리(부족하면 0으로 패딩) + 랜덤 5자리 = 총 10자리
+            // merchantId 있으면: merchantId 5자리(부족하면 0으로 패딩) + 랜덤 15자리 = 총 20자리
             String prefix = merchantId.trim();
             if (prefix.length() < 5) {
                 prefix = String.format("%-5s", prefix).replace(' ', '0');
             } else {
                 prefix = prefix.substring(0, 5);
             }
-            return prefix.toUpperCase() + random5;
+            return prefix.toUpperCase() + random15;
         }
     }
 
@@ -188,6 +189,28 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
         } catch (Exception e) {
             return MaskingUtil.logMasking(rawPayload, "&");
         }
+    }
+
+    /**
+     * 요청 형식에 따라 본문 또는 파라미터를 추출한 뒤 민감정보를 마스킹.
+     *
+     * @param request 캐싱된 HTTP 요청 래퍼
+     * @return 로그 기록용 마스킹 페이로드
+     */
+    private String getMaskedRequestPayload(CachedBodyHttpServletRequest request) {
+        String rawRequestBody = new String(request.getCachedBody(), StandardCharsets.UTF_8);
+        if (StringUtils.hasText(rawRequestBody)) {
+            return getMaskedJsonPayload(rawRequestBody);
+        }
+
+        if (!request.getParameterMap().isEmpty()) {
+            String parameterPayload = request.getParameterMap().entrySet().stream()
+                    .map(entry -> entry.getKey() + "=" + String.join(",", Arrays.asList(entry.getValue())))
+                    .collect(Collectors.joining("&"));
+            return MaskingUtil.logMasking(parameterPayload, "&");
+        }
+
+        return MaskingUtil.logMasking(request.getQueryString(), "&");
     }
 
     /**

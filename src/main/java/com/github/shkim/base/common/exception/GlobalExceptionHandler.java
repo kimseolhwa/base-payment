@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,7 +23,8 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice(basePackages = {
         "com.github.shkim.base.inquiry",
-        "com.github.shkim.base.noti"
+        "com.github.shkim.base.noti",
+        "com.github.shkim.base.cert" // 추가: CertApiController도 REST 방식으로 동작하므로 여기서 에러를 잡도록 수정
 })
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
@@ -40,6 +42,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleValidationException(MethodArgumentNotValidException e, HttpServletRequest request) {
         String errorMessage = e.getBindingResult().getAllErrors().getFirst().getDefaultMessage();
         log.warn("[API Validation Error] {}", errorMessage);
+        return createJsonResponse(HttpStatus.BAD_REQUEST, ResponseCode.VALIDATION_ERROR.getCode(), errorMessage);
+    }
+
+    // HTML Form (@ModelAttribute) 유효성 검사 에러 처리 추가
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<Map<String, Object>> handleBindException(BindException e, HttpServletRequest request) {
+        String errorMessage = e.getBindingResult().getAllErrors().getFirst().getDefaultMessage();
+        log.warn("[API Bind Validation Error] {}", errorMessage);
         return createJsonResponse(HttpStatus.BAD_REQUEST, ResponseCode.VALIDATION_ERROR.getCode(), errorMessage);
     }
 

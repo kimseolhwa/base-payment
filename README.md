@@ -1,117 +1,120 @@
-# 🚀 Base Payment (결제 시스템 기본 프로젝트)
----
-본 프로젝트는 다양한 결제 환경에서 유연하고 안정적으로 동작할 수 있도록 설계된 **결제 시스템 구축을 위한 탄탄한 뼈대(Base) 프로젝트**.
-글로벌 결제 표준 파라미터(`merchantId`, `traceId`)를 채택하고, 대규모 트래픽 환경에서 필수적인 장애 격리(Circuit Breaker) 및 중복 결제 방지(Idempotency)를 코어 프레임워크 레벨에서 완벽하게 지원.
+# Base Payment
 
----
-[👉 상세 기능 명세서 보기](./docs/FEATURES.md)
----
+Spring Boot로 결제 조회, 결과 통지, 결제창 세션·승인 흐름을 실습한 백엔드 포트폴리오 프로젝트입니다. 로컬 환경에서는 H2와 Embedded Redis를 사용해 별도 인프라 없이 주요 흐름을 확인할 수 있습니다.
 
-## 🛠 기술 스택 (Tech Stack)
+> 이 저장소는 결제 시스템의 구조와 장애 대응 방식을 학습하기 위한 예제입니다. 실제 PG 연동, 운영용 키 관리, 완전한 인증·인가 및 결제 규정 준수를 포함한 상용 결제 시스템은 아닙니다.
 
-### Backend
-- **Core:** Java 21, Spring Boot 3.2.x (내장 Tomcat)
-- **Database / ORM:** MySQL, MyBatis, HikariCP
-- **Cache & Session:** Ehcache 3 (로컬 L2 캐시), Redis (분산 락 및 글로벌 세션)
-- **Resilience:** Resilience4j (서킷 브레이커)
-- **Template Engine:** Thymeleaf (결제창 UI 폼 렌더링 전용)
+## 구현 범위
 
-### Frontend (External 연동)
-- **Core:** Next.js (App Router), TypeScript, CSS Modules
+| 영역 | 상태 | 내용 |
+| --- | --- | --- |
+| 결제 내역 조회 | 구현 | 가맹점·주문 ID 기반 MyBatis 조회, 요청 검증, 예외 응답 |
+| 결제 결과 통지 | 부분 구현 | 발송 이력 저장, Resilience4j fallback. 실제 수신 서버 대신 실패용 로컬 주소 사용 |
+| 결제창 세션 | 구현 | Redis에 결제 정보 저장(TTL 5분), Thymeleaf 결제창 렌더링 |
+| 결제 승인 | 데모 구현 | 폼 승인, 카드정보 모의 암호화, 원장 저장 및 결과 통지. 실제 PG 연동은 미구현 |
+| 중복 요청 방지 | 부분 구현 | Redis `SETNX` 기반 동시 요청 잠금. 성공 응답 저장·재사용은 미구현 |
+| API 인증 | 데모 구현 | 고정 Bearer 키 비교. 가맹점 DB 조회, 키 해싱·교체 정책은 미구현 |
+| 처리율 제한 | 구현 | 조회·통지 API에 IP/URI 기준 Redis Bucket4j 적용 |
+| 운영 배포 | 미구현 | CI/CD, 운영 KMS, 외부 Redis/MySQL 구성과 모니터링 연동 필요 |
 
----
+세부 상태와 제약은 [기능 명세](docs/FEATURES.md), 후속 작업은 [TODO](docs/TODO.md)에서 확인할 수 있습니다.
 
-## 📂 아키텍처 및 디렉토리 구조 (Architecture)
+## 기술 스택
 
-도메인 주도 설계(DDD)의 철학과 실무에서 가장 직관적인 **계층형 아키텍처(Layered Architecture)**를 결합하여 구성.
+- Java 21, Spring Boot 3.2.4, Gradle
+- Spring MVC, Validation, AOP, Security, Thymeleaf
+- MyBatis, H2(local), MySQL(real 설정 예시), HikariCP
+- Redis, Embedded Redis(local), Bucket4j
+- Resilience4j Circuit Breaker
+- JUnit 5, Mockito, AssertJ
+- Springdoc OpenAPI, Logback
 
-### 1. Java 패키지 구조 (`com.github.shkim.base`)
+프론트엔드 애플리케이션은 이 저장소에 포함되어 있지 않습니다. 결제 화면은 Thymeleaf 템플릿으로 제공합니다.
+
+## 구조
+
 ```text
-base/
- ├── common/               # [Core] 시스템 전역 공통 인프라 (Filter, Interceptor, AOP, Exception)
- ├── inquiry/              # Phase 1: DB 조회 API 도메인 (Java 21 record 적용)
- ├── noti/                 # Phase 2: 노티 발송 API 도메인 (Resilience4j 적용)
- └── cert/                 # Phase 3: 결제 인증 UI 연동 도메인 (Redis 세션 적용)
-```
-*각 도메인 하위는 `controller`, `service`, `mapper`, `dto` 계층으로 엄격히 분리하여 관리*
+src/main/java/com/github/shkim/base/
+├── inquiry/   # 결제 내역 조회
+├── noti/      # 결제 결과 통지 및 외부 호출
+├── cert/      # 결제 세션, 결제창, 승인 흐름
+└── common/    # 필터, 인터셉터, AOP, 설정, 공통 예외
 
-### 2. 리소스 구조 (`src/main/resources`)
-```text
-resources/
- ├── application.yml       # 전역 설정 (Graceful Shutdown, L4 Health Check, 서킷 브레이커 등)
- ├── logback-spring.xml    # 일별 롤링 및 용도별(info, error, sql) 파일 라우팅, MDC 패턴 적용
- ├── db/                   # 환경별(Profile) DB 접속 정보 격리 (local, dev, real)
- │    └── h2/              # 로컬 테스트용 H2 DB 자동 초기화 스크립트 (schema, data)
- ├── certs/                # 외부 기관 연동용 물리 인증서(.p12, .pem) 격리
- └── mapper/               # 주제 중심 매퍼 분리 (site, auth, txn, common)
+src/main/resources/
+├── db/        # 프로파일별 DB 설정과 H2 초기 데이터
+├── mapper/    # MyBatis XML 매퍼
+└── templates/ # 결제창 및 오류 페이지
 ```
 
----
+## 로컬 실행
 
-## ✨ 핵심 인프라 및 방어 체계 (Core Features)
+### 요구 사항
 
-### 🛡 1. 대용량 트래픽 장애 대비 (Resilience & Idempotency)
-- **서킷 브레이커 (`externalApi`):** `Resilience4j`를 적용하여 외부 기관(노티 발송 등) 통신 지연 및 에러 임계치 초과 시 즉각 통신을 차단(Fail-Fast)하고 Fallback 로직을 실행하여 연쇄 장애 방지.
-- **API 멱등성 보장 (`@Idempotent`):** 결제 등 중요한 쓰기 API 호출 시 `Idempotency-Key` 헤더를 가로채어 Redis 분산 락(Lock) 획득. 동시 다발적인 따닥 요청을 차단하고, 이전 성공 응답값을 자동 캐싱하여 즉시 반환.
+- JDK 21
+- macOS 또는 Linux 권장(Embedded Redis 실행 환경)
 
-### 📊 2. 추적 불패의 로깅 시스템 (Tracing)
-- **글로벌 Trace ID (`traceId`):** `CachedBodyHttpServletRequest`를 통해 HTTP Body를 사전 캐싱하여 `merchantId`를 추출, 전 구간을 관통하는 고유 식별자(`traceId`) 발급 및 MDC 컨텍스트 유지.
-- **정밀 데이터 마스킹:** 로그 출력 전 정규식 및 JSON 재귀 탐색을 통해 카드번호 등 민감 개인정보 완벽 마스킹 처리 (`MaskingUtil`).
-- **성능 측정 (AOP):** `StopWatch`를 활용하여 API 응답, DB 쿼리 실행, 외부 연동 소요 시간을 로깅 (`PerformanceLoggingAspect`).
-
-### 🚦 3. 강력한 보안 및 무중단 운영 (Security & Stability)
-- **보안 및 암호화:** XSS 방어(Jsoup 래퍼, Jackson 이스케이프), 보안 헤더 5종 강제 주입. 기동 시점 KMS 메모리 캐싱을 통한 빠른 대칭키 암복호화.
-- **안정성:** L4 로드밸런서 헬스체크 지원(`/health`), Graceful Shutdown 적용, API(JSON)/UI(HTML) 에러 응답 자동 라우팅.
-- **DB Connection 효율화:** 외부 연동(I/O) 시 트랜잭션 범위를 최소화하여 DB 커넥션 점유 시간을 단축하고 리소스 고갈 방지.
-- **보안 에러 핸들링:** 내부 스택 트레이스 노출 방지를 위한 에러 응답 캡슐화 및 상세 로그 별도 관리.
-
----
-
-## 🚀 로컬 실행 방법 (Getting Started)
-
-본 프로젝트는 리뷰어의 빠른 테스트를 위해 별도의 인프라 설치 없이 즉시 기동되는 **Zero-Setup 로컬 환경**을 제공
-
-1. **In-memory DB & Redis 자동 기동:** `local` 프로파일 기동 시, **H2 Database**와 **Embedded Redis**가 애플리케이션 라이프사이클에 맞춰 메모리상에 자동 기동 및 종료.
-2. **더미 데이터 자동 삽입:** 기동 시점에 `schema.sql` 및 `data.sql`이 동작하여 테스트용 결제 내역(Phase 1 조회용)이 즉시 적재.
-3. **서킷 브레이커 테스트:** 노티 발송 API(Phase 2) 호출 시, 의도된 더미 포트(9999)로 통신을 시도하여 Resilience4j의 차단(Open) 및 Fallback 로직을 즉시 확인가능.
+저장소의 Gradle Wrapper를 사용합니다.
 
 ```bash
-# 별도의 인프라 구성 없이 바로 서버 기동 가능
-$ ./gradlew bootRun --args='--spring.profiles.active=local'
+./gradlew test
+./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
----
-## 🧪 테스트 및 품질 보증 전략 (Testing Strategy)
+`local` 프로파일은 기본값이며 다음 항목을 사용합니다.
 
-본 프로젝트는 코드의 신뢰성을 보장하고 기술 부채를 방지하기 위해 엄격한 테스트 표준을 강제.
+- H2 인메모리 DB 및 샘플 데이터
+- Embedded Redis (`localhost:6379`)
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
+- 결제창: 세션 발급 후 `http://localhost:8080/cert/payment?sessionId={sessionId}`
 
-### 1. 테스트 프레임워크 표준
-- **Core:** JUnit 5 (Jupiter), AssertJ
-- **Mocking:** Mockito (`@ExtendWith(MockitoExtension.class)`)
-- **패턴:** `given-when-then` (BDD 스타일) 구조를 반드시 준수합니다.
+이미 6379 포트에서 Redis를 사용 중이라면 포트 충돌 여부를 먼저 확인해야 합니다. `/health`는 프로젝트 루트의 `l4check.txt`가 없으면 의도적으로 503을 반환합니다.
 
-### 2. 계층별 단위 테스트(Unit Test) 정책
-- **Service Layer (비즈니스 로직):**
-    - 스프링 컨텍스트(`@SpringBootTest`) 로드를 지양하고, Mockito를 활용한 **격리된 단위 테스트** 원칙.
-    - 외부 통신(Client) 및 DB 연결(Mapper)은 반드시 Mock 객체로 대체하여, 서버 환경에 독립적이고 빠른 테스트 실행 속도 보장.
-- **Controller Layer (API 인터페이스):**
-    - 필요시 `@WebMvcTest`를 활용하여 파라미터 바인딩 및 `@Valid` 어노테이션 기반의 예외 처리 로직 검증.
+## API 예시
 
-### 3. CI/CD 연동 (예정)
-- GitHub Actions 배포 파이프라인에서 `./gradlew test` 수행 시 실패하는 테스트가 단 1개라도 존재하면 즉시 빌드를 중단(Fail-Fast)하여 결함이 있는 코드의 운영 환경 배포 원천 차단.
+로컬 데모용 Bearer 키는 `sec_test_abc123`입니다. 공개 저장소의 샘플 값이며 운영 자격 증명이 아닙니다. 전체 요청 예시는 [api-test.http](api-test.http)에 있습니다.
 
----
+| Method | Path | 설명 |
+| --- | --- | --- |
+| POST | `/api/v1/inquiry/payment` | 결제 내역 조회 |
+| POST | `/api/v1/noti/send` | 결제 결과 통지 시도 |
+| POST | `/api/v1/cert/session` | 결제 세션 발급 |
+| GET | `/cert/payment?sessionId=...` | 결제창 렌더링 |
+| POST | `/api/v1/cert/approve` | 폼 기반 결제 승인(모의) |
+| GET | `/health` | 파일·DB 상태 확인 |
 
-## 📝 코딩 컨벤션 (Conventions)
+## 테스트
 
-본 프로젝트는 아래의 엄격한 엔터프라이즈 코딩 표준 준수.
+2026-12-23 Java 21 / Gradle 8.7 기준 **단위 테스트 4건이 모두 통과**했습니다. Gradle Wrapper는 Spring Boot 3.2 및 현재 빌드 플러그인과 호환되는 8.7로 고정했습니다. 컨트롤러, Redis 기반 멱등성·처리율 제한, 결제 승인 자동 통합 테스트는 아직 없습니다. 상세 보완 항목은 [TODO](docs/TODO.md)에 기록합니다.
 
-1. **Modern Java 및 DTO 전략**
-    - 무분별한 DTO 클래스 생성을 방지하기 위해 Java 21의 `record`를 활용하여 불변 객체 및 파라미터 검증(`@Valid`) 구조를 간결화.
-    - 중첩 `if`문 지양, `Optional` 체이닝 및 `Stream API` 적극 활용.
+### 로컬 실행 확인 (2026-12-23)
 
-2. **국문 Javadoc 표준 주석**
-    - 불필요한 서술형 어미를 배제하고 **`~수행`, `~반환`, `~처리`** 등 간결한 개조식 명사형 종결 사용.
-    - 클래스 및 핵심 비즈니스 메서드에 `@param`, `@return` 명시 필수.
+| 항목 | 결과 |
+| --- | --- |
+| 애플리케이션 기동 | 성공 (Java 21 / Gradle Wrapper 8.7) |
+| 결제 조회 API | 200 |
+| 결제 세션 발급 | 200 |
+| 결제창 렌더링 | 200 |
+| 결제 승인 폼 | 200 — 원장 저장 및 fallback 통지 흐름 확인 |
+| `/health` | 503 — `l4check.txt` 미생성에 따른 의도된 `MAINTENANCE` |
 
----
+## 설계에서 확인할 수 있는 내용
+
+- 요청 단위 `trace_id` 생성과 MDC 기반 로그 상관관계
+- 요청/응답 로깅과 카드번호·유효기간·비밀번호 마스킹
+- 외부 호출용 커넥션 풀과 Circuit Breaker fallback
+- API·View 예외 처리 분리
+- Graceful shutdown, 보안 헤더, CORS, OpenAPI 프로파일 분리
+
+## 알려진 제약
+
+- 외부 PG, KMS, 가맹점 통지 서버는 실제 연동이 아닌 모의 구현입니다.
+- API 키가 코드에 고정되어 있고 승인 API는 인증 필터 예외 경로입니다.
+- 노티 DB 저장과 외부 호출이 현재 하나의 트랜잭션 범위에 포함됩니다.
+- 카드 암복호화는 예시 접두어 처리이며 실제 암호 알고리즘이 아닙니다.
+- 운영 프로파일의 기본 DB 값은 안전한 운영 기본값이 아니므로 환경 변수 주입을 강제하도록 개선해야 합니다.
+
+## 문서
+
+- [기능 명세 및 구현 상태](docs/FEATURES.md)
+- [우선순위별 TODO](docs/TODO.md)
+- [공개 저장소 보안 점검](docs/SECURITY_REVIEW.md)

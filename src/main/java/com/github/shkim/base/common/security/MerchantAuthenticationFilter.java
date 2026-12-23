@@ -40,8 +40,11 @@ public class MerchantAuthenticationFilter extends OncePerRequestFilter {
 
         String requestURI = request.getRequestURI();
 
-        // 1. /api/로 시작하지 않거나 Swagger/상태 체크 등은 검증 제외
-        if (!requestURI.startsWith("/api/") || requestURI.contains("/swagger-ui") || requestURI.contains("/v3/api-docs")) {
+        // 1. /api/로 시작하지 않거나 사용자의 브라우저(폼 전송)에서 호출되는 경우, Swagger/상태 체크 등은 검증 제외
+        if (!requestURI.startsWith("/api/")
+            || requestURI.startsWith("/api/v1/cert/approve")
+            || requestURI.contains("/swagger-ui")
+            || requestURI.contains("/v3/api-docs")) {
             filterChain.doFilter(request, response);
             return;
         }

@@ -15,6 +15,11 @@ java {
     sourceCompatibility = '21'
 }
 
+// Java 8+에서 파라미터 이름을 바이트코드에 남겨 Reflection/DataBinding 시 이름을 사용할 수 있게 하는 옵션
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add("-parameters")
+}
+
 configurations {
     compileOnly {
         extendsFrom annotationProcessor
@@ -64,9 +69,7 @@ dependencies {
     // ==========================================
     implementation 'org.springframework.boot:spring-boot-starter-security' // Spring Security 의존성
     implementation 'org.jsoup:jsoup:1.18.1' // [보안] XSS 방어 (Form/Parameter 데이터 정제)
-    implementation 'org.apache.commons:commons-text:1.12.0' // [보안] Jackson JSON 응답 XSS 이스케이프용 (최신화)
-    // commons-text 등에서 당겨오는(Transitive) commons-lang3의 취약점(CVE-2025-48924 등) 방어를 위해 직접 안전한 버전(3.14.0 이상) 명시적 추가
-    implementation 'org.apache.commons:commons-lang3:3.14.0'
+    implementation 'org.apache.commons:commons-text:1.15.0' // [보안] Jackson JSON 응답 XSS 이스케이프용 (최신화)
 
     // ==========================================
     // 6. OpenAPI (Swagger)

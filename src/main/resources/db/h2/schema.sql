@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS payment_history (
     order_id VARCHAR(50) NOT NULL,
     amount DECIMAL(15, 2) NOT NULL,
     approval_code VARCHAR(20),
-    card_no VARCHAR(50),
+    -- 암호화 결과의 메타데이터·IV·인증 태그 확장을 고려한 저장 길이
+    card_no VARCHAR(512),
     status VARCHAR(10),
     req_dt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (merchant_id, order_id)

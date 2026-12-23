@@ -6,6 +6,7 @@ build/
 .kotlin
 
 ### IntelliJ IDEA ###
+.idea/
 .idea/modules.xml
 .idea/jarRepositories.xml
 .idea/compiler.xml
@@ -48,6 +49,12 @@ logs/
 
 ### Environment & Secrets (보안) ###
 .env
+.env.*
+!.env.example
 *.pem
+*.key
+*.crt
 *.p12
+*.pfx
 *.jks
+*.keystore

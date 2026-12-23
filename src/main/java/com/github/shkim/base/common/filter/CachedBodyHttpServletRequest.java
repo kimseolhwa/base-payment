@@ -33,6 +33,16 @@ public class CachedBodyHttpServletRequest extends HttpServletRequestWrapper {
      */
     public CachedBodyHttpServletRequest(HttpServletRequest request) throws IOException {
         super(request);
+
+        // form-urlencoded 요청은 Servlet Container가 원본 InputStream을 읽어 파라미터를 구성합니다.
+        // 본문을 먼저 캐싱하면 @ModelAttribute에서 폼 값이 유실되므로 파라미터 파싱을 먼저 확정합니다.
+        if (request.getContentType() != null
+                && request.getContentType().startsWith("application/x-www-form-urlencoded")) {
+            request.getParameterMap();
+            this.cachedBody = new byte[0];
+            return;
+        }
+
         // 생성되는 순간 InputStream을 읽어서 byte 배열로 저장 (이후 무한히 읽기 가능)
         this.cachedBody = StreamUtils.copyToByteArray(request.getInputStream());
     }
