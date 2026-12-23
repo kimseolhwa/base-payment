@@ -33,11 +33,13 @@
 
 | 기능 | 상태 | 현재 동작 / 제약 |
 | --- | --- | --- |
-| 발송 이력 저장 | 구현 | `noti_history`에 요청 정보를 저장 |
+| Transactional Outbox | 구현 | 결제 승인 트랜잭션에 `PENDING` 통지를 함께 저장하고 커밋 이후 전달 |
+| 상태·오류 기록 | 구현 | `PENDING`, `SUCCESS`, `FAILED`, 실패 횟수, 마지막 오류와 다음 시도 시각 저장 |
 | 외부 HTTP 호출 | 부분 구현 | `localhost:9999`의 실패용 엔드포인트로 고정 |
-| Circuit Breaker | 구현 | `externalApi` 인스턴스와 fallback 적용 |
-| 트랜잭션 분리 | 미구현 | `processAndSendNoti()`의 트랜잭션에 DB 저장과 외부 호출이 함께 포함됨 |
-| 재시도·지연 발송 | 미구현 | fallback 문자열만 반환하며 큐 또는 재처리 저장소 없음 |
+| Circuit Breaker | 구현 | `externalApi` 인스턴스로 실패를 집계하고 fallback을 추적 가능한 전달 실패로 변환 |
+| 트랜잭션 분리 | 구현 | Outbox 선점·상태 갱신만 짧은 트랜잭션으로 처리하고 외부 HTTP 호출은 트랜잭션 밖에서 수행 |
+| 비동기 전달 | 구현 | Spring 관리 `notificationExecutor`와 커밋 이후 이벤트 리스너 사용 |
+| 재시도·지연 발송 | 구현 | lease 선점, 최대 5회 지수 백오프, 스케줄러 배치 재처리 적용 |
 
 ### API
 
@@ -54,7 +56,7 @@
 | 결제 승인 폼 바인딩 | 구현 | form-urlencoded 파라미터 파싱 후 요청 캐싱을 적용해 `@ModelAttribute` 바인딩 지원 |
 | 결제 원장 저장 | 구현 | `payment` 키셋 기반 AES-256-GCM 암호화 후 MyBatis INSERT 수행 |
 | 승인 후 세션 삭제 | 구현 | 원장 저장 이후 Redis 세션 삭제 |
-| 결과 통지 | 부분 구현 | 공용 스레드 풀의 `CompletableFuture` 사용. 전달 보장·재시도 없음 |
+| 결과 통지 | 구현 | 승인 원장과 `PENDING` Outbox를 같은 트랜잭션에 저장하고 커밋 이후 비동기 전달 |
 
 ### API / View
 
@@ -86,7 +88,7 @@
 | 대상 | 상태 |
 | --- | --- |
 | `InquiryService` 정상·미조회 | 테스트 2건 통과 |
-| `NotiService` 정상 처리 | 테스트 1건 통과 |
+| 통지 Outbox·상태 전이·재시도 | 테스트 5건 통과 |
 | `MaskingUtil` 승인 폼·Map 마스킹 | 테스트 2건 통과 |
 | 가맹점 Credential·Authorization·Filter | 테스트 6건 통과 |
 | AES-GCM 암복호화 | 테스트 2건 통과 |
@@ -95,7 +97,7 @@
 | 예외·검증 분기 | 인증·인가·카드 형식·멱등성 불일치 검증 |
 | Controller / Security Filter | 인증 필터와 Cert API 통합 검증 |
 | Redis 멱등성 / Rate Limit | 잠금 분기 단위 테스트 및 Bucket4j 429 통합 테스트 통과 |
-| Circuit Breaker | 외부 통지 실패 누적 후 Open 상태 전이 통합 테스트 통과 |
+| Circuit Breaker | 실제 외부 통지 실패 누적 후 Closed → Open 상태 전이 통합 테스트 통과 |
 | 애플리케이션 기동 통합 테스트 | local 프로파일 Spring Context 기동 검증 |
 
-2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 30건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.
+2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 34건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.

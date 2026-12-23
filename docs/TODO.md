@@ -26,9 +26,12 @@
 - [x] 멱등성 결과를 Redis에 24시간 저장해 동일 요청 재호출 시 같은 응답 반환
 - [x] 멱등성 키를 가맹점/세션·API 범위와 조합하고 원자적 상태 전이 적용
 - [x] 동일 키의 요청 지문 불일치 거부 및 실패 요청 재시도 허용
-- [ ] `NotiService`의 DB 트랜잭션과 외부 HTTP 호출 분리
-- [ ] Transactional Outbox 또는 메시지 큐로 통지 전달·재시도 보장
-- [ ] `CompletableFuture.runAsync` 대신 관리되는 전용 Executor 사용
+- [x] `NotiService`의 DB 트랜잭션과 외부 HTTP 호출 분리
+- [x] Transactional Outbox로 승인 원장과 `PENDING` 통지를 원자적으로 저장
+- [x] `CompletableFuture.runAsync` 대신 Spring 관리 전용 Executor 사용
+- [x] 통지 상태와 실패 횟수·마지막 오류·다음 시도 시각 기록
+- [x] lease 선점과 스케줄러로 실패 통지 최대 5회 재시도
+- [ ] 최대 재시도 초과 통지의 운영자 재처리·알림 기능 추가
 - [x] 카드번호·유효기간·비밀번호 앞 2자리 형식 검증
 - [ ] 민감정보 저장 최소화 및 보관 기간 정책 정의
 - [ ] 로그의 Authorization 토큰, 카드번호, 비밀번호 필드 마스킹 범위 확대
@@ -69,15 +72,16 @@
 
 ## 2026-12-23 검증 기록
 
-- Java 21 / Gradle Wrapper 8.7: 컴파일 성공, 단위·통합 테스트 30건 통과
+- Java 21 / Gradle Wrapper 8.7: 컴파일 성공, 단위·통합 테스트 34건 통과
 - API 키 원문 하드코딩 제거, SHA-256 해시 기반 활성 가맹점 조회 확인
 - 인증 가맹점과 요청 가맹점 불일치 시 403 응답 확인
 - AES-256-GCM 암복호화 및 랜덤 IV 검증
 - 중복 주문 409, 필수 파라미터 누락 400, Rate Limit 429 응답 검증
 - Circuit Breaker Open 상태 전이와 헬스체크 503/200 검증
 - 완료된 결제 요청 재호출 시 원장 중복 저장 없이 동일 응답 반환 검증
+- 승인 원장과 통지 Outbox 동시 저장, 통지 성공·실패 상태 전이와 재시도 검증
 - local 기동 성공: H2, Embedded Redis, Swagger 초기화 확인
 - API 확인: 조회 200, 세션 발급 200, 결제창 200
-- 승인 확인: form-urlencoded 요청 200, 원장 저장 및 fallback 통지 실행
+- 승인 확인: form-urlencoded 요청 200, 원장과 통지 Outbox 저장 및 비동기 전달 실행
 - 로그 확인: 카드번호 `4111********1111`, 유효기간 `****`, 비밀번호 `**`로 마스킹
 - `/health`: `l4check.txt`가 없어 503 `MAINTENANCE` 반환
