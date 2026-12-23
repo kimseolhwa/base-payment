@@ -7,6 +7,11 @@ import com.github.shkim.base.noti.domain.NotiOutbox;
 import com.github.shkim.base.noti.mapper.NotiMapper;
 import com.github.shkim.base.noti.service.ExternalNotiClient;
 import com.github.shkim.base.noti.service.NotiOutboxService;
+import com.github.shkim.base.common.security.ApiKeyHasher;
+import com.github.shkim.base.common.security.ApiKeyRevocationReason;
+import com.github.shkim.base.common.security.IssuedApiKey;
+import com.github.shkim.base.common.security.MerchantApiKeyLifecycleService;
+import com.github.shkim.base.common.security.MerchantCredentialService;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +30,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Set;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -75,10 +81,21 @@ class CertFlowIntegrationTest {
     @Autowired
     private NotiOutboxService notiOutboxService;
 
+    @Autowired
+    private MerchantApiKeyLifecycleService apiKeyLifecycleService;
+
+    @Autowired
+    private MerchantCredentialService merchantCredentialService;
+
+    @Autowired
+    private ApiKeyHasher apiKeyHasher;
+
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("DELETE FROM payment_history WHERE order_id LIKE 'INTEGRATION-%'");
         jdbcTemplate.update("DELETE FROM noti_history WHERE order_id LIKE 'INTEGRATION-%'");
+        jdbcTemplate.update("DELETE FROM merchant_api_key_event WHERE key_id LIKE 'KEY_%' OR key_id LIKE 'INTEGRATION-%'");
+        jdbcTemplate.update("DELETE FROM merchant_api_key WHERE key_id LIKE 'KEY_%' OR key_id LIKE 'INTEGRATION-%'");
         Set<String> sessionKeys = redisTemplate.keys("payment:session:*");
         if (sessionKeys != null && !sessionKeys.isEmpty()) {
             redisTemplate.delete(sessionKeys);
@@ -156,6 +173,54 @@ class CertFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("API 키를 교체하면 유예기간 동안 구 키와 신 키를 함께 사용하고 폐기 후 구 키를 거부한다")
+    void rotatesAndRevokesMerchantApiKey() throws Exception {
+        IssuedApiKey current = apiKeyLifecycleService.issue("TEST_M001", Duration.ofDays(30));
+
+        // 발급된 원문 키가 실제 인증 필터를 통과하는지 확인한다.
+        mockMvc.perform(post("/api/v1/cert/session")
+                        .header("Authorization", "Bearer " + current.apiKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("TEST_M001", "INTEGRATION-KEY-001")))
+                .andExpect(status().isOk());
+
+        IssuedApiKey replacement = apiKeyLifecycleService.rotate(
+                "TEST_M001", current.keyId(), Duration.ofDays(30), Duration.ofMinutes(10));
+
+        assertThat(merchantCredentialService.authenticate(current.apiKey())).contains("TEST_M001");
+        assertThat(merchantCredentialService.authenticate(replacement.apiKey())).contains("TEST_M001");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT secret_key_hash FROM merchant_api_key WHERE key_id = ?",
+                String.class, replacement.keyId()))
+                .isEqualTo(apiKeyHasher.hash(replacement.apiKey()))
+                .isNotEqualTo(replacement.apiKey());
+
+        apiKeyLifecycleService.revoke(
+                "TEST_M001", current.keyId(), ApiKeyRevocationReason.MERCHANT_REQUEST);
+
+        assertThat(merchantCredentialService.authenticate(current.apiKey())).isEmpty();
+        assertThat(merchantCredentialService.authenticate(replacement.apiKey())).contains("TEST_M001");
+        Integer eventCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM merchant_api_key_event WHERE key_id = ?",
+                Integer.class, current.keyId());
+        assertThat(eventCount).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("만료된 API 키는 해시가 일치해도 인증하지 않는다")
+    void rejectsExpiredMerchantApiKey() {
+        String rawApiKey = "bp_expired-integration-key";
+        jdbcTemplate.update(
+                "INSERT INTO merchant_api_key "
+                        + "(key_id, merchant_id, secret_key_hash, status, issued_at, expires_at) "
+                        + "VALUES (?, ?, ?, 'ACTIVE', DATEADD('DAY', -2, CURRENT_TIMESTAMP), "
+                        + "DATEADD('DAY', -1, CURRENT_TIMESTAMP))",
+                "INTEGRATION_EXPIRED_KEY", "TEST_M001", apiKeyHasher.hash(rawApiKey));
+
+        assertThat(merchantCredentialService.authenticate(rawApiKey)).isEmpty();
     }
 
     @Test
