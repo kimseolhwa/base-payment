@@ -87,12 +87,28 @@ class CertFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resCd").value("0000"));
 
+        // 세션은 이미 삭제됐지만 같은 요청은 저장된 완료 응답을 그대로 반환
+        mockMvc.perform(post("/api/v1/cert/approve")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("sessionId", sessionId)
+                        .param("Idempotency-Key", sessionId)
+                        .param("cardNo", "4111111111111111")
+                        .param("expiry", "1228")
+                        .param("pwd2Digit", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resCd").value("0000"))
+                .andExpect(jsonPath("$.data").value("http://localhost:3000/callback"));
+
         String encryptedCardNo = jdbcTemplate.queryForObject(
                 "SELECT card_no FROM payment_history WHERE merchant_id = ? AND order_id = ?",
                 String.class, "TEST_M001", TEST_ORDER_ID);
         assertThat(encryptedCardNo)
                 .startsWith("v1:")
                 .doesNotContain("4111111111111111");
+        Integer paymentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payment_history WHERE merchant_id = ? AND order_id = ?",
+                Integer.class, "TEST_M001", TEST_ORDER_ID);
+        assertThat(paymentCount).isEqualTo(1);
     }
 
     @Test
