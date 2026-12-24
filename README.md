@@ -3,128 +3,151 @@
 [![CI](https://github.com/kimseolhwa/base-payment/actions/workflows/ci.yml/badge.svg)](https://github.com/kimseolhwa/base-payment/actions/workflows/ci.yml)
 [![Security](https://github.com/kimseolhwa/base-payment/actions/workflows/security.yml/badge.svg)](https://github.com/kimseolhwa/base-payment/actions/workflows/security.yml)
 
-Spring Boot로 결제 조회, 결과 통지, 결제창 세션·승인 흐름을 실습한 백엔드 포트폴리오 프로젝트입니다. 로컬 환경에서는 H2와 Embedded Redis를 사용해 별도 인프라 없이 주요 흐름을 확인할 수 있습니다.
+## 프로젝트 소개
 
-> 이 저장소는 결제 시스템의 구조와 장애 대응 방식을 학습하기 위한 예제입니다. 실제 PG 연동, 운영용 키 관리, 완전한 인증·인가 및 결제 규정 준수를 포함한 상용 결제 시스템은 아닙니다.
+결제 서비스 개발 및 운영 경험을 바탕으로 결제 조회, 인증, 승인, 결과 통지 흐름을 구현한 개인 프로젝트입니다.
 
-## 구현 범위
+중복 결제 요청, 외부 시스템 장애, 트랜잭션 정합성처럼 결제 처리 중 발생할 수 있는 상황을 중심으로 구성했습니다. 실제 PG 승인은 모의 처리하며, H2와 Embedded Redis를 이용해 로컬 환경에서 실행할 수 있습니다.
 
-| 영역 | 상태 | 내용 |
-| --- | --- | --- |
-| 결제 내역 조회 | 구현 | 가맹점·주문 ID 기반 MyBatis 조회, 요청 검증, 예외 응답 |
-| 결제 결과 통지 | 부분 구현 | Transactional Outbox, 상태·오류 기록, 전용 Executor와 재시도 적용. 실제 수신 서버는 실패용 로컬 주소 사용 |
-| 결제창 세션 | 구현 | Redis에 결제 정보 저장(TTL 5분), Thymeleaf 결제창 렌더링 |
-| 결제 승인 | 데모 구현 | 폼 승인, 카드번호 AES-GCM 암호화, 원장 저장 및 결과 통지. 실제 PG 연동은 미구현 |
-| 중복 요청 방지 | 구현 | 가맹점·API 범위의 Redis 처리 상태와 성공 응답을 저장해 동일 요청에 재사용 |
-| API 인증 | 데모 구현 | 복수 API 키의 해시·만료·교체 유예·폐기 이력을 관리하고 요청 `merchantId` 소유권 검증 |
-| 처리율 제한 | 구현 | 조회·통지 API에 IP/URI 기준 Redis Bucket4j 적용 |
-| 운영 자동화 | 부분 구현 | 테스트·의존성·비밀정보 검사는 자동화. 배포, 운영 KMS와 모니터링 연동은 미구현 |
+실제 카드나 운영 자격 증명을 사용해서는 안 되며 상용 PG 연동, 운영 KMS, 규정 준수 체계는 포함하지 않습니다.
 
-세부 상태와 제약은 [기능 명세](docs/FEATURES.md), 후속 작업은 [TODO](docs/TODO.md)에서 확인할 수 있습니다.
+## 주요 기능
+
+- Redis TTL 기반 결제 세션 발급과 Thymeleaf 결제창
+- 결제 원장과 통지 Outbox의 단일 DB 트랜잭션 저장
+- DB 커밋 이후 결제 세션 삭제와 롤백 시 세션 유지
+- HMAC 요청 지문과 소유권 토큰을 이용한 Redis 멱등성 처리
+- AES-GCM 카드번호 암호화 저장과 조회 응답 마스킹
+- Outbox lease, 재시도 스케줄러, Circuit Breaker 기반 결과 통지
+- API 키 해시 인증과 가맹점별 리소스 접근 검증
+- IP·URI 기준 처리율 제한과 요청·응답 민감정보 마스킹
+- MDC `trace_id`와 AOP를 이용한 Controller·MyBatis Mapper 실행 시간 기록
 
 ## 기술 스택
 
-- Java 21, Spring Boot 3.2.4, Gradle
-- Spring MVC, Validation, AOP, Security, Thymeleaf
-- MyBatis, H2(local), MySQL(real 설정 예시), HikariCP
-- Redis, Embedded Redis(local), Bucket4j
-- Resilience4j Circuit Breaker
+- Java 21, Spring Boot 3.2.4, Gradle 8.7
+- Spring MVC, Security, Validation, AOP, Thymeleaf
+- MyBatis, H2(local), MySQL 연결 설정 예시
+- Redis, Embedded Redis, Bucket4j
+- Resilience4j Circuit Breaker, Spring 관리 Executor
 - JUnit 5, Mockito, AssertJ
-- Springdoc OpenAPI, Logback
 
-프론트엔드 애플리케이션은 이 저장소에 포함되어 있지 않습니다. 결제 화면은 Thymeleaf 템플릿으로 제공합니다.
-
-## 구조
+## 프로젝트 구조
 
 ```text
 src/main/java/com/github/shkim/base/
-├── inquiry/   # 결제 내역 조회
-├── noti/      # 결제 결과 통지 및 외부 호출
-├── cert/      # 결제 세션, 결제창, 승인 흐름
-└── common/    # 필터, 인터셉터, AOP, 설정, 공통 예외
+├── cert/       결제 세션, 결제창, 승인
+├── inquiry/    결제 내역 조회
+├── noti/       Transactional Outbox와 결과 통지
+└── common/     인증, 멱등성, 필터, 설정, 공통 예외
 
 src/main/resources/
-├── db/        # 프로파일별 DB 설정과 H2 초기 데이터
-├── mapper/    # MyBatis XML 매퍼
-└── templates/ # 결제창 및 오류 페이지
+├── db/         프로파일별 DB 설정과 H2 초기 데이터
+├── mapper/     MyBatis SQL
+└── templates/  결제창과 오류 화면
 ```
 
-## 로컬 실행
+## 주요 결제 처리 흐름
+
+```mermaid
+sequenceDiagram
+    participant M as 가맹점
+    participant API as Base Payment
+    participant R as Redis
+    participant DB as H2(local)
+    participant N as 통지 수신 서버
+
+    M->>API: 결제 세션 요청
+    API->>R: 세션 저장(TTL 5분)
+    API-->>M: sessionId
+    M->>API: 승인 요청 + Idempotency-Key
+    API->>R: PROCESSING 선점
+    API->>DB: 결제 원장 + Outbox 저장
+    DB-->>API: Commit
+    API->>R: 결제 세션 삭제
+    API->>R: COMPLETED 응답 저장
+    API-->>M: 승인 결과
+    API->>N: 커밋 이후 비동기 통지
+    API->>DB: SUCCESS 또는 FAILED 반영
+```
+
+결제 원장과 Outbox는 같은 트랜잭션에 저장합니다. Redis 세션은 DB 커밋이 끝난 뒤 삭제하므로 DB가 롤백되면 다시 승인할 수 있습니다. 통지는 at-least-once 방식이며 자세한 동작과 제약은 [설계 문서](docs/DESIGN.md)에 설명합니다.
+
+## 실행 방법
 
 ### 요구 사항
 
 - JDK 21
-- macOS 또는 Linux 권장(Embedded Redis 실행 환경)
-
-저장소의 Gradle Wrapper를 사용합니다.
+- macOS 또는 Linux
+- `6379` 포트를 사용하는 다른 Redis 프로세스가 없어야 함
 
 ```bash
-./gradlew test
+./gradlew clean test
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-`local` 프로파일은 기본값이며 다음 항목을 사용합니다.
+local 프로파일은 H2와 Embedded Redis를 기동하며 Swagger UI는 `http://localhost:8080/swagger-ui.html`에서 확인할 수 있습니다.
 
-- H2 인메모리 DB 및 샘플 데이터
-- Embedded Redis (`localhost:6379`)
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-- 결제창: 세션 발급 후 `http://localhost:8080/cert/payment?sessionId={sessionId}`
+`/health`는 L4 상태 전환을 모의하기 위해 프로젝트 루트의 `l4check.txt`가 없으면 `503 MAINTENANCE`를 반환합니다. 정상 상태 확인은 다음과 같이 파일을 만든 뒤 수행합니다.
 
-이미 6379 포트에서 Redis를 사용 중이라면 포트 충돌 여부를 먼저 확인해야 합니다. `/health`는 프로젝트 루트의 `l4check.txt`가 없으면 의도적으로 503을 반환합니다.
+```bash
+touch l4check.txt
+curl -i http://localhost:8080/health
+```
 
-## API 예시
+확인 후 생성한 `l4check.txt`는 삭제해도 됩니다.
 
-로컬 데모용 Bearer 키는 `sec_test_abc123`입니다. 공개 저장소의 샘플 값이며 운영 자격 증명이 아닙니다. 전체 요청 예시는 [api-test.http](api-test.http)에 있습니다.
+## API 테스트 방법
 
-| Method | Path | 설명 |
-| --- | --- | --- |
-| POST | `/api/v1/inquiry/payment` | 결제 내역 조회 |
-| POST | `/api/v1/noti/send` | 결제 결과 통지 시도 |
-| POST | `/api/v1/cert/session` | 결제 세션 발급 |
-| GET | `/cert/payment?sessionId=...` | 결제창 렌더링 |
-| POST | `/api/v1/cert/approve` | 폼 기반 결제 승인(모의) |
-| GET | `/health` | 파일·DB 상태 확인 |
+local 데모 API 키는 `sec_test_abc123`입니다. 공개된 테스트 값이므로 다른 환경에서 사용하지 않습니다. 전체 실행 예시는 [api-test.http](api-test.http)에 있습니다.
 
-## 테스트
+### 결제 세션 발급
 
-2026-12-24 Java 21 / Gradle 8.7 기준 **단위·통합 테스트 50건이 모두 통과**했습니다. `--warning-mode all`에서도 deprecation 경고가 발생하지 않습니다. 가맹점 API 키 발급·교체·만료·폐기, AES-GCM 암복호화, 결제 세션·승인, Redis 멱등성 동시성, 통지 lease·재시도 한계, 신뢰 프록시, CORS, Circuit Breaker와 DB 장애 헬스체크를 검증합니다.
+```http
+POST /api/v1/cert/session
+Authorization: Bearer sec_test_abc123
+Content-Type: application/json
 
-### 로컬 실행 확인 (2026-12-23)
+{
+  "merchantId": "TEST_M001",
+  "orderId": "LOCAL-ORDER-001",
+  "amount": 15000,
+  "productName": "로컬 테스트 상품",
+  "returnUrl": "http://localhost:3000/callback"
+}
+```
 
-| 항목 | 결과 |
-| --- | --- |
-| 애플리케이션 기동 | 성공 (Java 21 / Gradle Wrapper 8.7) |
-| 결제 조회 API | 200 |
-| 결제 세션 발급 | 200 |
-| 결제창 렌더링 | 200 |
-| 결제 승인 폼 | 200 — 원장과 통지 Outbox 저장, 비동기 전달 흐름 확인 |
-| `/health` | 503 — `l4check.txt` 미생성에 따른 의도된 `MAINTENANCE` |
+```json
+{
+  "resCd": "0000",
+  "resMsg": "Processed successfully.",
+  "data": "발급된-sessionId"
+}
+```
 
-## 설계에서 확인할 수 있는 내용
+발급된 세션으로 `http://localhost:8080/cert/payment?sessionId={sessionId}`에 접속하면 결제창을 확인할 수 있습니다. 승인 API는 결제창에서 `application/x-www-form-urlencoded` 형식으로 호출하며 `Idempotency-Key`는 세션 ID와 같아야 합니다.
 
-- 요청 단위 `trace_id` 생성과 MDC 기반 로그 상관관계
-- 요청/응답 로깅과 카드번호·유효기간·비밀번호 마스킹
-- Authorization·API 키 마스킹과 신뢰 프록시 기반 클라이언트 IP 해석
-- API 키 해시 조회와 인증 가맹점 리소스 소유권 검증
-- 복수 API 키 발급, 만료, 교체 유예와 폐기 감사 이력
-- AES-256-GCM 기반 카드번호 암복호화 경계
-- 요청 지문을 포함한 Redis 멱등성 상태와 완료 응답 재사용
-- 결제 원장과 함께 저장하는 Transactional Outbox 및 lease 기반 재시도
-- Spring 관리 통지 Executor와 외부 호출용 커넥션 풀, Circuit Breaker
-- API·View 예외 처리 분리
-- Graceful shutdown, 보안 헤더, CORS, OpenAPI 프로파일 분리
-- GitHub Actions 테스트, 의존성 검토, Gitleaks 및 Dependabot 자동화
+### 결제 내역 조회
 
-## 알려진 제약
+```http
+POST /api/v1/inquiry/payment
+Authorization: Bearer sec_test_abc123
+Content-Type: application/json
 
-- 외부 PG, KMS, 가맹점 통지 서버는 실제 연동이 아닌 모의 구현입니다.
-- 브라우저 승인 API는 API 키 인증 대신 서버에서 발급한 일회성 결제 세션과 동일한 멱등성 키를 검증합니다.
-- 통지는 at-least-once 방식이므로 수신 서버도 주문 식별자 기반 멱등 처리가 필요합니다. 5회 실패한 건의 운영자 재처리는 미구현입니다.
-- AES-GCM 암호화는 적용했지만 키 로더의 KMS 통신은 아직 local 모의 구현입니다.
-- API 키 수명주기 서비스는 내부 관리 경계로만 제공하며, 관리자 인증이 필요한 발급·폐기 API는 노출하지 않습니다.
+{
+  "merchantId": "TEST_M001",
+  "orderId": "ORD202603230001"
+}
+```
 
-## 문서
+조회 응답의 카드번호는 원문이 아닌 `1234**1234`와 같은 마스킹 값으로 반환됩니다.
 
-- [기능 명세 및 구현 상태](docs/FEATURES.md)
-- [우선순위별 TODO](docs/TODO.md)
-- [공개 저장소 보안 점검](docs/SECURITY_REVIEW.md)
+## 관련 문서와 구현 범위
+
+- [설계](docs/DESIGN.md): 승인 트랜잭션, 멱등성, Outbox와 장애 대응
+- [보안](docs/SECURITY.md): 인증, 암호화, 로그 마스킹과 데모 환경의 제약
+- [TODO](docs/TODO.md): 아직 구현하지 않은 후속 개선 사항
+
+현재 검증된 실행 범위는 local 프로파일의 H2입니다. MySQL 드라이버와 연결 설정은 있으나 스키마 마이그레이션은 제공하지 않습니다.
+
+외부 PG와 KMS는 실제 연동하지 않습니다. 외부 통지 endpoint는 서버 설정으로만 지정하며 local 기본 주소는 실패 흐름을 확인하기 위한 로컬 주소입니다.

@@ -1,53 +1,67 @@
-### 1. [성공] 정상적인 Authorization 헤더 포함 요청 (200 OK)
-POST http://localhost:8080/api/v1/inquiry/payment
+@baseUrl = http://localhost:8080
+@apiKey = sec_test_abc123
+@merchantId = TEST_M001
+@sessionId = 세션_발급_응답의_data로_교체
+
+### 헬스체크: 프로젝트 루트에 l4check.txt가 없으면 503
+GET {{baseUrl}}/health
+
+### 샘플 결제 내역 조회
+POST {{baseUrl}}/api/v1/inquiry/payment
 Content-Type: application/json
-Authorization: Bearer sec_test_abc123
+Authorization: Bearer {{apiKey}}
 
 {
-  "merchantId": "TEST_M001",
+  "merchantId": "{{merchantId}}",
   "orderId": "ORD202603230001"
 }
 
-### 2. [실패] Authorization 헤더 누락 요청 (401 Unauthorized)
-POST http://localhost:8080/api/v1/inquiry/payment
+### 결제 세션 발급
+POST {{baseUrl}}/api/v1/cert/session
 Content-Type: application/json
+Authorization: Bearer {{apiKey}}
 
 {
-  "merchantId": "TEST_M001",
-  "orderId": "ORD202603230001"
-}
-
-### 3. [실패] 유효하지 않은 Authorization 헤더 포함 요청 (403 Forbidden)
-POST http://localhost:8080/api/v1/inquiry/payment
-Content-Type: application/json
-Authorization: Bearer invalid_secret_key_123
-
-{
-  "merchantId": "TEST_M001",
-  "orderId": "ORD202603230001"
-}
-
-### 4. [실패] Rate Limit (처리율 제한) 테스트용 (위 1번 성공 요청을 1초 안에 10번 이상 따닥 클릭하면 429 에러 발생)
-POST http://localhost:8080/api/v1/inquiry/payment
-Content-Type: application/json
-Authorization: Bearer sec_test_abc123
-
-{
-  "merchantId": "TEST_M001",
-  "orderId": "ORD202603230001"
-}
-
-### 5. [성공] 결제 인증 세션(Cert Session) 생성
-# 이 응답으로 받은 data(sessionId) 값을 복사하여
-# 브라우저에서 http://localhost:8080/cert/payment?sessionId=여기에 붙여넣기 하시면 결제창 호출됨.
-POST http://localhost:8080/api/v1/cert/session
-Content-Type: application/json
-Authorization: Bearer sec_test_abc123
-
-{
-  "merchantId": "TEST_M001",
-  "orderId": "ORD20260324-9999",
-  "amount": 150000,
-  "productName": "나이키 에어맥스 외 1건",
+  "merchantId": "{{merchantId}}",
+  "orderId": "LOCAL-ORDER-001",
+  "amount": 15000,
+  "productName": "로컬 테스트 상품",
   "returnUrl": "http://localhost:3000/callback"
+}
+
+### 결제창 렌더링: 위 응답의 data를 sessionId 변수에 입력
+GET {{baseUrl}}/cert/payment?sessionId={{sessionId}}
+
+### 정상 승인: 같은 요청을 다시 호출하면 저장된 완료 응답 반환
+POST {{baseUrl}}/api/v1/cert/approve
+Content-Type: application/x-www-form-urlencoded
+
+sessionId={{sessionId}}&Idempotency-Key={{sessionId}}&cardNo=4111111111111111&expiry=1228&pwd2Digit=12
+
+### 동일 멱등성 키에 다른 요청 데이터: 409
+POST {{baseUrl}}/api/v1/cert/approve
+Content-Type: application/x-www-form-urlencoded
+
+sessionId={{sessionId}}&Idempotency-Key={{sessionId}}&cardNo=5555555555554444&expiry=1228&pwd2Digit=12
+
+### 허용되지 않은 returnUrl origin: 400
+POST {{baseUrl}}/api/v1/cert/session
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "merchantId": "{{merchantId}}",
+  "orderId": "LOCAL-ORDER-INVALID-RETURN",
+  "amount": 15000,
+  "productName": "로컬 테스트 상품",
+  "returnUrl": "https://untrusted.example/callback"
+}
+
+### 인증 누락: 401
+POST {{baseUrl}}/api/v1/inquiry/payment
+Content-Type: application/json
+
+{
+  "merchantId": "{{merchantId}}",
+  "orderId": "ORD202603230001"
 }
