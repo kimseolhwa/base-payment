@@ -3,18 +3,13 @@ package com.github.shkim.base;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
-import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * base-payment 프로젝트의 최상단 메인 구동 클래스.
- * <p>
- * Spring Boot 애플리케이션 기동, 하위 패키지 컴포넌트 스캔,
- * 로컬 캐시 활성화 및 커스텀 프로퍼티 스캔 수행
- * </p>
+ * Base Payment 애플리케이션 시작점.
+ * 비동기 통지, 재시도 스케줄러 및 설정 프로퍼티 스캔 활성화.
  */
-@EnableCaching
 @EnableAsync
 @EnableScheduling
 @ConfigurationPropertiesScan
@@ -22,7 +17,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class BasePaymentApplication {
 
     /**
-     * 내장 톰캣 서버를 구동하고 스프링 컨텍스트 초기화 수행
+     * Spring Boot 컨텍스트와 내장 웹 서버 시작.
      *
      * @param args 실행 시 전달받는 커맨드라인 인수
      */

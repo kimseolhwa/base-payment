@@ -17,9 +17,13 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,6 +45,8 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -51,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "health.check.file.path=build/test-l4check.txt")
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
+@ExtendWith(OutputCaptureExtension.class)
 class CertFlowIntegrationTest {
 
     private static final String AUTHORIZATION = "Bearer sec_test_abc123";
@@ -75,7 +82,7 @@ class CertFlowIntegrationTest {
     @Autowired
     private ExternalNotiClient externalNotiClient;
 
-    @Autowired
+    @SpyBean
     private NotiMapper notiMapper;
 
     @Autowired
@@ -156,6 +163,96 @@ class CertFlowIntegrationTest {
                 "SELECT COUNT(*) FROM noti_history WHERE merchant_id = ? AND order_id = ?",
                 Integer.class, "TEST_M001", TEST_ORDER_ID);
         assertThat(outboxCount).isEqualTo(1);
+        assertThat(redisTemplate.hasKey("payment:session:" + sessionId)).isFalse();
+
+        mockMvc.perform(post("/api/v1/inquiry/payment")
+                        .header("Authorization", AUTHORIZATION)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"merchantId\":\"TEST_M001\",\"orderId\":\"" + TEST_ORDER_ID + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.CARD_NO").value("4111********1111"));
+    }
+
+    @Test
+    @DisplayName("Outbox 저장 실패로 승인 트랜잭션이 롤백되면 결제 세션을 유지한다")
+    void keepsSessionWhenApprovalRollsBack() throws Exception {
+        String orderId = "INTEGRATION-ROLLBACK-001";
+        String sessionId = createSession("TEST_M001", orderId);
+        doThrow(new IllegalStateException("outbox insert failure"))
+                .when(notiMapper).insertNotiHistory(any(NotiOutbox.class));
+
+        approve(sessionId).andExpect(status().isInternalServerError());
+
+        assertThat(redisTemplate.hasKey("payment:session:" + sessionId)).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payment_history WHERE order_id = ?", Integer.class, orderId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM noti_history WHERE order_id = ?", Integer.class, orderId)).isZero();
+    }
+
+    @Test
+    @DisplayName("허용 목록에 없는 Return URL은 세션 생성 단계에서 거부한다")
+    void rejectsUnapprovedReturnUrlOrigin() throws Exception {
+        String body = objectMapper.writeValueAsString(new SessionRequest(
+                "TEST_M001", "INTEGRATION-RETURN-001", 1_000, "통합 테스트 상품",
+                "https://malicious.example/callback"));
+
+        mockMvc.perform(post("/api/v1/cert/session")
+                        .header("Authorization", AUTHORIZATION)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.res_cd").value("4001"));
+    }
+
+    @Test
+    @DisplayName("결제 세션과 카드정보 원문을 애플리케이션 로그에 남기지 않는다")
+    void masksSensitivePaymentLogs(CapturedOutput output) throws Exception {
+        String sessionId = createSession("TEST_M001", "INTEGRATION-LOG-001");
+
+        approve(sessionId).andExpect(status().isOk());
+
+        assertThat(output.getOut())
+                .doesNotContain(sessionId)
+                .doesNotContain("4111111111111111")
+                .doesNotContain("pwd2Digit=12");
+    }
+
+    @Test
+    @DisplayName("Controller와 MyBatis Mapper 실행 로그에 trace_id와 처리 상태를 기록한다")
+    void logsControllerAndMapperPerformance(CapturedOutput output) throws Exception {
+        mockMvc.perform(post("/api/v1/inquiry/payment")
+                        .header("Authorization", AUTHORIZATION)
+                        .header("X-Trace-Id", "PERF-TRACE-SUCCESS")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"merchantId\":\"TEST_M001\",\"orderId\":\"ORD202603230001\"}"))
+                .andExpect(status().isOk());
+
+        String performanceLogs = performanceLogs(output);
+        assertThat(performanceLogs)
+                .contains("[PERF-TRACE-SUCCESS]")
+                .containsPattern("layer=CONTROLLER target=InquiryController\\.getPaymentDetail status=(SUCCESS|SLOW)")
+                .containsPattern("layer=MAPPER target=MerchantMapper\\.selectValidApiKeyByHash status=(SUCCESS|SLOW)")
+                .containsPattern("layer=MAPPER target=InquiryMapper\\.selectPaymentDetail status=(SUCCESS|SLOW)")
+                .doesNotContain("sec_test_abc123")
+                .doesNotContain("ORD202603230001");
+    }
+
+    @Test
+    @DisplayName("Controller 예외의 실행 시간과 오류 상태를 기록하고 기존 예외 응답을 유지한다")
+    void logsControllerPerformanceError(CapturedOutput output) throws Exception {
+        mockMvc.perform(post("/api/v1/inquiry/payment")
+                        .header("Authorization", AUTHORIZATION)
+                        .header("X-Trace-Id", "PERF-TRACE-ERROR")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"merchantId\":\"TEST_M001\",\"orderId\":\"MISSING-PERFORMANCE\"}"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(performanceLogs(output))
+                .contains("[PERF-TRACE-ERROR]")
+                .contains("layer=CONTROLLER target=InquiryController.getPaymentDetail status=ERROR")
+                .contains("exception=DataNotFoundException")
+                .doesNotContain("MISSING-PERFORMANCE");
     }
 
     @Test
@@ -180,7 +277,7 @@ class CertFlowIntegrationTest {
     void rotatesAndRevokesMerchantApiKey() throws Exception {
         IssuedApiKey current = apiKeyLifecycleService.issue("TEST_M001", Duration.ofDays(30));
 
-        // 발급된 원문 키가 실제 인증 필터를 통과하는지 확인한다.
+        // 발급된 원문 키의 실제 인증 필터 통과 확인
         mockMvc.perform(post("/api/v1/cert/session")
                         .header("Authorization", "Bearer " + current.apiKey())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -314,7 +411,7 @@ class CertFlowIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
 
         try {
-            // 두 요청이 Redis의 SETNX 구간에 최대한 동시에 진입하도록 시작 시점을 맞춘다.
+            // 두 요청의 Redis SETNX 구간 동시 진입을 위한 시작 시점 조정
             List<Future<Integer>> responses = List.of(
                     executor.submit(() -> concurrentApprove(sessionId, ready, start)),
                     executor.submit(() -> concurrentApprove(sessionId, ready, start))
@@ -344,14 +441,17 @@ class CertFlowIntegrationTest {
     void reclaimsExpiredNotificationLease() {
         NotiOutbox outbox = insertOutbox("INTEGRATION-LEASE-001");
 
-        assertThat(notiOutboxService.claim(outbox.getSeq())).isTrue();
-        assertThat(notiOutboxService.claim(outbox.getSeq())).isFalse();
+        String firstLeaseToken = notiOutboxService.claim(outbox.getSeq()).orElseThrow();
+        assertThat(notiOutboxService.claim(outbox.getSeq())).isEmpty();
 
-        // 작업자가 중단된 상황을 재현하기 위해 lease 만료 시각을 과거로 이동한다.
+        // 작업자 중단 상황 재현을 위한 lease 만료 시각의 과거 이동
         jdbcTemplate.update(
                 "UPDATE noti_history SET next_attempt_at = DATEADD('SECOND', -1, CURRENT_TIMESTAMP) WHERE seq = ?",
                 outbox.getSeq());
-        assertThat(notiOutboxService.claim(outbox.getSeq())).isTrue();
+        String secondLeaseToken = notiOutboxService.claim(outbox.getSeq()).orElseThrow();
+        assertThat(secondLeaseToken).isNotEqualTo(firstLeaseToken);
+        assertThat(notiOutboxService.markSuccess(outbox.getSeq(), firstLeaseToken)).isFalse();
+        assertThat(notiOutboxService.markSuccess(outbox.getSeq(), secondLeaseToken)).isTrue();
     }
 
     @Test
@@ -364,7 +464,7 @@ class CertFlowIntegrationTest {
                 outbox.getSeq());
 
         assertThat(notiOutboxService.findRetryableIds()).doesNotContain(outbox.getSeq());
-        assertThat(notiOutboxService.claim(outbox.getSeq())).isFalse();
+        assertThat(notiOutboxService.claim(outbox.getSeq())).isEmpty();
     }
 
     @Test
@@ -467,6 +567,12 @@ class CertFlowIntegrationTest {
         } catch (Exception e) {
             throw new IllegalStateException("동시 승인 결과를 확인할 수 없습니다.", e);
         }
+    }
+
+    private String performanceLogs(CapturedOutput output) {
+        return output.getOut().lines()
+                .filter(line -> line.contains("[Performance]"))
+                .reduce("", (left, right) -> left + right + System.lineSeparator());
     }
 
     private NotiOutbox insertOutbox(String orderId) {

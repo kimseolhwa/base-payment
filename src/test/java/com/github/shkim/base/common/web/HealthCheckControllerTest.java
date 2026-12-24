@@ -31,7 +31,7 @@ class HealthCheckControllerTest {
         given(jdbcTemplate.queryForObject("SELECT 1", Integer.class))
                 .willThrow(new DataAccessResourceFailureException("database unavailable"));
 
-        // 파일 상태와 무관하게 DB 장애가 로드밸런서 제외 응답으로 변환되는지 확인한다.
+        // 파일 상태와 무관한 DB 장애의 로드밸런서 제외 응답 변환 확인
         ResponseEntity<String> response = controller.checkHealth();
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);

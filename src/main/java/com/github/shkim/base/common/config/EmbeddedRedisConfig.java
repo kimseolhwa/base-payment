@@ -11,14 +11,10 @@ import redis.embedded.RedisServer;
 import java.io.IOException;
 
 /**
- * 로컬 개발 환경(local) 전용 내장 레디스(Embedded Redis) 설정 클래스.
- * <p>
- * 별도의 Redis 서버 설치 없이 스프링 부트 라이프사이클에 맞춰
- * 인메모리 Redis 서버를 자동 기동 및 종료 처리 수행
- * </p>
+ * local 프로파일의 결제 세션과 멱등성 테스트용 Embedded Redis 관리.
  */
 @Slf4j
-@Profile("local") // local 프로파일에서만 빈으로 등록되어 실행됨
+@Profile("local")
 @Configuration
 public class EmbeddedRedisConfig {
 
@@ -27,12 +23,9 @@ public class EmbeddedRedisConfig {
 
     private RedisServer redisServer;
 
-    /**
-     * 스프링 빈(Bean) 초기화 시점에 내장 레디스 서버 실행 수행.
-     */
+    /** 애플리케이션 초기화 시 설정된 포트의 Embedded Redis 시작. */
     @PostConstruct
     public void startRedis() throws IOException {
-        // 이미 지정된 포트로 실행 중인 프로세스가 없을 때만 실행
         redisServer = new RedisServer(redisPort);
         try {
             redisServer.start();
@@ -42,9 +35,7 @@ public class EmbeddedRedisConfig {
         }
     }
 
-    /**
-     * 스프링 컨테이너 종료 시점에 내장 레디스 서버 안전 종료 수행.
-     */
+    /** 애플리케이션 종료 시 직접 시작한 Embedded Redis 정리. */
     @PreDestroy
     public void stopRedis() {
         if (redisServer != null) {
@@ -52,7 +43,7 @@ public class EmbeddedRedisConfig {
                 redisServer.stop();
                 log.info("[Embedded Redis] 로컬 내장 레디스 서버가 성공적으로 종료되었습니다.");
             } catch (Exception e) {
-                // 종료 중 발생하는 예외는 서버 셧다운에 영향을 주지 않도록 로그만 남기고 삼킴
+                // 종료 정리 실패가 애플리케이션 셧다운을 막지 않도록 로그만 기록
                 log.error("[Embedded Redis] 레디스 서버 종료 중 오류 발생: {}", e.getMessage());
             }
         }

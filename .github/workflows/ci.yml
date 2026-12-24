@@ -7,7 +7,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# 소스와 Gradle Wrapper를 읽는 최소 권한만 부여한다.
+# 소스와 Gradle Wrapper를 읽는 최소 권한만 부여
 permissions:
   contents: read
 
@@ -34,7 +34,7 @@ jobs:
       - name: Gradle 설정 및 Wrapper 검증
         uses: gradle/actions/setup-gradle@v6
         with:
-          # 공개·비공개 저장소에서 동일하게 사용할 수 있는 오픈소스 캐시 방식을 사용한다.
+          # 공개·비공개 저장소에서 동일하게 사용할 수 있는 오픈소스 캐시 방식 사용
           cache-provider: basic
 
       - name: 전체 단위·통합 테스트

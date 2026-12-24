@@ -18,20 +18,17 @@ import java.time.Duration;
 import java.util.function.Supplier;
 
 /**
- * API 호출 처리율을 제한하는 인터셉터
- * IP + URI 조합을 기준으로 Redis(분산 환경)에서 초당 호출 횟수를 제한합니다.
+ * 클라이언트 IP와 요청 URI 조합 기준의 Redis API 처리율 제한.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class RateLimitInterceptor implements HandlerInterceptor {
 
-    // 로컬 맵(cache) 대신 Redis 연동을 담당하는 ProxyManager 주입
     private final ProxyManager<String> proxyManager;
     private final ClientIpResolver clientIpResolver;
 
-    // 초당 10번 호출 허용 (버킷 설정)
-    // Bucket4j 8.x 이상에서 권장하는 Builder 패턴 (Bandwidth.builder() 사용)
+    // 여러 애플리케이션 인스턴스의 제한량 공유를 위한 Redis 버킷 사용
     private final Supplier<BucketConfiguration> configurationSupplier = () -> BucketConfiguration.builder()
             .addLimit(Bandwidth.builder()
                     .capacity(10)
@@ -44,11 +41,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         String clientIp = clientIpResolver.resolve(request);
         String uri = request.getRequestURI();
         
-        // IP와 요청 URI를 조합하여 Redis 키를 생성 (예: rate_limit:127.0.0.1:/api/v1/inquiry/payment)
+        // API별 호출량 분리를 위한 IP와 URI 조합 버킷 키 사용
         String bucketKey = "rate_limit:" + clientIp + ":" + uri;
 
-        // ProxyManager를 통해 Redis에 저장된 버킷 조회 (없으면 생성)
-        // Bucket4j 8.x 이상에서는 builder().build()에 Supplier를 넘기는 방식(build(key, Supplier))을 권장
+        // 버킷 미존재 시 동일한 제한 정책으로 생성
         Bucket bucket = proxyManager.builder().build(bucketKey, configurationSupplier);
 
         if (bucket.tryConsume(1)) {

@@ -7,8 +7,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * 처리율 제한(Rate Limit) 인터셉터를 등록하고
- * Bucket4j용 Redis ProxyManager를 설정하는 클래스
+ * 결제 관련 API의 처리율 제한 인터셉터 등록.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -18,7 +17,7 @@ public class RateLimitConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // 결제 등 중요한 API 엔드포인트에만 적용 (필요에 따라 경로 추가/제외)
+        // 통지와 결제 조회 API에 처리율 제한 적용
         registry.addInterceptor(rateLimitInterceptor)
                 .addPathPatterns("/api/v1/noti/**", "/api/v1/inquiry/**");
     }

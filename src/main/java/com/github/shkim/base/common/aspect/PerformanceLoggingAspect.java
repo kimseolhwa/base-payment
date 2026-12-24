@@ -1,115 +1,76 @@
 package com.github.shkim.base.common.aspect;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zaxxer.hikari.HikariDataSource;
-import com.github.shkim.base.common.util.MaskingUtil;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StopWatch;
 
-import javax.sql.DataSource;
+import java.util.Locale;
 
 /**
- * 애플리케이션의 주요 지점(Controller, MyBatis Mapper)의 실행 시간 및 상태를 기록하는 AOP 클래스.
- * <p>
- * API 응답 속도 모니터링 및 DB 쿼리 실행 추적(병목 현상, 커넥션 풀 상태)을 목적으로 운영
- * SQL 관련 로그는 분리된 파일(sql-*.log)로 라우팅
- * </p>
+ * Controller와 MyBatis Mapper의 실행 시간 및 처리 상태 기록.
+ * 민감정보 노출 방지를 위한 인자·반환값 제외 및 MDC 로그 패턴을 통한 trace_id 연결.
  */
 @Aspect
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class PerformanceLoggingAspect {
 
-    private final DataSource dataSource;
-    private final ObjectMapper objectMapper;
-    private static final Logger sqlLogger = LoggerFactory.getLogger("SQL_TRACE_LOGGER");
+    private static final Logger SQL_LOGGER = LoggerFactory.getLogger("SQL_TRACE_LOGGER");
 
-    /**
-     * Controller 레이어의 API/UI 요청 처리 시간을 측정하여 로깅
-     *
-     * @param joinPoint AOP 어드바이스가 적용될 조인 포인트 (메서드 실행 정보)
-     * @return Controller 메서드의 실행 결과
-     * @throws Throwable 메서드 실행 중 발생한 예외
-     */
-    @Around("execution(* com.github.shkim.base..presentation.*Controller.*(..))")
+    private final long slowThresholdNanos;
+
+    public PerformanceLoggingAspect(
+            @Value("${app.performance-log.slow-threshold-ms:500}") long slowThresholdMillis) {
+        if (slowThresholdMillis < 0) {
+            throw new IllegalArgumentException("성능 로그 지연 임계치는 0 이상이어야 합니다.");
+        }
+        this.slowThresholdNanos = slowThresholdMillis * 1_000_000L;
+    }
+
+    /** Controller 메서드의 정상·지연·예외 처리 시간 기록. */
+    @Around("execution(* com.github.shkim.base..controller..*(..))")
     public Object logController(ProceedingJoinPoint joinPoint) throws Throwable {
-        StopWatch stopWatch = new StopWatch();
-        stopWatch.start(); // 측정 시작
+        return logExecution(joinPoint, "CONTROLLER", log);
+    }
+
+    /** 패키지 위치와 관계없이 {@code @Mapper} 선언 매퍼의 실행 시간 기록. */
+    @Around("within(@org.apache.ibatis.annotations.Mapper *)")
+    public Object logMapper(ProceedingJoinPoint joinPoint) throws Throwable {
+        return logExecution(joinPoint, "MAPPER", SQL_LOGGER);
+    }
+
+    private Object logExecution(ProceedingJoinPoint joinPoint, String layer, Logger logger) throws Throwable {
+        // 벽시계 변경의 영향을 피하기 위한 단조 증가 시계 기반 경과 시간 측정
+        long startedAt = System.nanoTime();
+        String target = joinPoint.getSignature().getDeclaringType().getSimpleName()
+                + "." + joinPoint.getSignature().getName();
 
         try {
-            return joinPoint.proceed();
-        } finally {
-            stopWatch.stop(); // 측정 종료
-            log.info("[API/UI] {} - Time: {} ms", joinPoint.getSignature().toShortString(), stopWatch.getTotalTimeMillis());
+            Object result = joinPoint.proceed();
+            long elapsedNanos = System.nanoTime() - startedAt;
+            if (elapsedNanos >= slowThresholdNanos) {
+                logger.warn("[Performance] layer={} target={} status=SLOW elapsedMs={}",
+                        layer, target, elapsedMillis(elapsedNanos));
+            } else {
+                logger.info("[Performance] layer={} target={} status=SUCCESS elapsedMs={}",
+                        layer, target, elapsedMillis(elapsedNanos));
+            }
+            return result;
+        } catch (Throwable throwable) {
+            long elapsedNanos = System.nanoTime() - startedAt;
+            logger.error("[Performance] layer={} target={} status=ERROR elapsedMs={} exception={}",
+                    layer, target, elapsedMillis(elapsedNanos), throwable.getClass().getSimpleName());
+            // 기존 예외 처리 흐름 유지를 위한 원본 예외 전달
+            throw throwable;
         }
     }
 
-    /**
-     * MyBatis Mapper 인터페이스의 실행 시간, 커넥션 풀 상태, 요청/응답 데이터를 로깅
-     * <p>
-     * 쿼리 실행 중 예외가 발생하더라도 즉각적으로 에러를 로깅하고 원본 예외를 던져 트랜잭션 롤백 유도
-     * </p>
-     *
-     * @param joinPoint AOP 어드바이스가 적용될 조인 포인트
-     * @return DB 쿼리 실행 결과 (결과셋 또는 반영 건수)
-     * @throws Throwable DB 쿼리 실행 중 발생한 예외
-     */
-    @Around("execution(* com.github.shkim.base..infrastructure.*Mapper.*(..))")
-    public Object logDB(ProceedingJoinPoint joinPoint) throws Throwable {
-        StopWatch stopWatch = new StopWatch();
-
-        // [1] 요청 쿼리 파라미터 추출 및 마스킹
-        Object[] args = joinPoint.getArgs();
-        String requestData = extractAndMaskData(args);
-
-        Object result;
-        stopWatch.start();
-        try {
-            result = joinPoint.proceed();
-        } catch (Exception e) {
-            sqlLogger.error("[DB Error] 쿼리 실행 중 예외 발생: {}", e.getMessage(), e);
-            throw e;
-        } finally {
-            stopWatch.stop(); // 예외가 발생하든 안 하든 타이머 정지
-        }
-
-        // [2] 응답 데이터(Result) 추출 및 마스킹
-        String responseData = extractAndMaskData(result);
-
-        // [3] HikariCP 커넥션 풀 상태
-        String poolStatus = "Unknown";
-        if (dataSource instanceof HikariDataSource hikari) {
-            poolStatus = String.format("Active: %d, Idle: %d", hikari.getHikariPoolMXBean().getActiveConnections(), hikari.getHikariPoolMXBean().getIdleConnections());
-        }
-
-        // [4] SQL 전용 로거로 한 줄에 깔끔하게 출력
-        sqlLogger.info("[DB Query] {} | Time: {}ms | Pool: [{}] | Req: {} | Res: {}", joinPoint.getSignature().toShortString(), stopWatch.getTotalTimeMillis(), poolStatus, requestData, responseData);
-
-        return result;
-    }
-
-    /**
-     * 파라미터나 결과를 JSON 형태의 단일 문자열로 변환하고, 민감정보 마스킹 처리
-     *
-     * @param data 직렬화할 객체 (요청 Args 또는 응답 Result)
-     * @return 직렬화 및 마스킹이 완료된 문자열
-     */
-    private String extractAndMaskData(Object data) {
-        if (data == null) return "null";
-        try {
-            // ObjectMapper로 JSON 변환 후 마스킹 (Map 변환 없이 문자열 정규식 기반 치환)
-            String jsonStr = objectMapper.writeValueAsString(data);
-            return MaskingUtil.logMasking(jsonStr, ", ");
-        } catch (Exception e) {
-            return "Unserializable Data";
-        }
+    private String elapsedMillis(long elapsedNanos) {
+        return String.format(Locale.ROOT, "%.3f", elapsedNanos / 1_000_000.0);
     }
 }

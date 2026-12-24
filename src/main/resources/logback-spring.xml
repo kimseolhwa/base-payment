@@ -6,6 +6,8 @@
     <property name="MAX_FILE_SIZE" value="100MB"/>
     <property name="MAX_HISTORY" value="30"/>
     <property name="TOTAL_SIZE_CAP" value="10GB"/>
+    <springProperty scope="context" name="PERFORMANCE_LOG_LEVEL"
+                    source="app.performance-log.level" defaultValue="INFO"/>
 
     <!-- 로그 패턴 설정 -->
     <conversionRule conversionWord="clr" converterClass="org.springframework.boot.logging.logback.ColorConverter" />
@@ -64,7 +66,10 @@
         </rollingPolicy>
     </appender>
 
-    <logger name="SQL_TRACE_LOGGER" level="INFO" additivity="false">
+    <logger name="com.github.shkim.base.common.aspect.PerformanceLoggingAspect"
+            level="${PERFORMANCE_LOG_LEVEL}"/>
+
+    <logger name="SQL_TRACE_LOGGER" level="${PERFORMANCE_LOG_LEVEL}" additivity="false">
         <appender-ref ref="SQL_FILE" />
         <appender-ref ref="CONSOLE" />
     </logger>

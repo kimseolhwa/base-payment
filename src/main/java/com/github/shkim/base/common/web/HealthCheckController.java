@@ -14,11 +14,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * L4 로드밸런서 및 인프라 모니터링을 위한 헬스체크 컨트롤러.
- * <p>
- * 물리 파일 존재 여부(L4 제어용) 및 DB 커넥션 풀 상태를 동시 점검하여
- * 현재 서버의 정상 서비스 가능 여부 반환
- * </p>
+ * 상태 파일과 DB 연결 확인을 통한 L4 로드밸런서의 서비스 가능 여부 반환.
+ * 배포 중 상태 파일 제거를 통한 DB 상태와 무관한 트래픽 대상 제외 지원.
  */
 @Slf4j
 @RestController
@@ -27,39 +24,30 @@ public class HealthCheckController {
 
     private final JdbcTemplate jdbcTemplate;
 
-    // application.yml에서 파일 경로를 읽어옴 (기본값: 프로젝트 루트의 l4check.txt)
+    // 프로젝트 루트를 기본 경로로 사용하며 배포 환경에서는 외부 설정으로 변경 가능
     @Value("${health.check.file.path:./l4check.txt}")
     private String healthCheckFilePath;
 
-    /**
-     * 헬스체크 파일 시스템 및 DB 커넥션 검증 로직.
-     * <p>
-     * 파일 미존재 시 무중단 배포를 위한 배포 제외 상태(503) 리턴,
-     * DB 에러 시 시스템 장애 상태(503) 리턴
-     * </p>
-     *
-     * @return 정상 작동 시 "OK" (200), 실패 시 사유와 함께 503 코드 반환
-     */
+    /** 상태 파일과 DB의 순차 확인 및 정상 상태에서만 200 응답 반환. */
     @GetMapping("/health")
     public ResponseEntity<String> checkHealth() {
-        // 1. L4 상태 관리용 파일 존재 여부 확인 (파일이 없으면 L4에서 제외됨)
+        // DB 정상 여부와 무관한 L4 대상 제외를 위한 상태 파일 확인
         Path healthFile = Paths.get(healthCheckFilePath);
         if (!Files.exists(healthFile)) {
             log.warn("[Health Check] L4 check file not found. Path: {}", healthCheckFilePath);
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("MAINTENANCE");
         }
 
-        // 2. DB 커넥션 정상 여부 확인
         try {
             Integer result = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
             if (result != null && result == 1) {
-                return ResponseEntity.ok("OK"); // 파일 존재 + DB 정상 = 200 OK
+                return ResponseEntity.ok("OK");
             } else {
                 throw new RuntimeException("DB returned unexpected result.");
             }
         } catch (Exception e) {
             log.error("[Health Check] DB connection failed.", e);
-            // DB 장애 발생 시에도 503 에러를 뱉어 L4에서 자동 제외되도록 처리
+            // DB 연결 장애 시 신규 요청 차단을 위한 503 반환
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("DB_ERROR");
         }
     }

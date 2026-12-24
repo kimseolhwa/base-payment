@@ -22,7 +22,7 @@ jobs:
       - name: 전체 Git 이력 체크아웃
         uses: actions/checkout@v6
         with:
-          # 삭제된 과거 커밋의 비밀정보까지 검사하기 위해 전체 이력을 가져온다.
+          # 삭제된 과거 커밋의 비밀정보 검사를 위한 전체 이력 조회
           fetch-depth: 0
 
       - name: Gitleaks 검사
@@ -32,6 +32,7 @@ jobs:
 
   dependency-review:
     name: 변경 의존성 취약점 검사
+    # 기준 브랜치와 비교 가능한 Pull Request에서만 신규 취약점 유입 검사
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -43,11 +44,12 @@ jobs:
       - name: 의존성 변경 검토
         uses: actions/dependency-review-action@v5
         with:
-          # 보통 이상 심각도의 알려진 취약점이 추가되면 병합을 차단한다.
+          # 보통 이상 심각도의 알려진 취약점 추가 시 병합 차단
           fail-on-severity: moderate
 
   dependency-submission:
     name: Gradle 의존성 그래프 제출
+    # push와 수동 실행에서 GitHub Dependency Graph를 최신 상태로 갱신
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15

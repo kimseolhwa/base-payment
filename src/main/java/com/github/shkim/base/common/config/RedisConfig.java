@@ -15,11 +15,7 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
- * Redis 연동을 위한 전역 설정 클래스.
- * <p>
- * 멱등성 검증, 글로벌 세션 등 문자열 기반의 빠른 데이터 처리를 위해
- * StringRedisTemplate 빈(Bean) 등록 수행
- * </p>
+ * 결제 세션·멱등성용 StringRedisTemplate과 처리율 제한용 Bucket4j 연결 구성.
  */
 @Configuration
 public class RedisConfig {
@@ -30,20 +26,13 @@ public class RedisConfig {
     @Value("${spring.data.redis.port:6379}")
     private int redisPort;
 
-    /**
-     * 문자열 전용 Redis 연산 템플릿 생성 및 반환.
-     *
-     * @param connectionFactory 스프링 부트가 자동 구성한 Redis 연결 팩토리
-     * @return 설정이 완료된 StringRedisTemplate 객체
-     */
+    /** 세션과 멱등성 레코드의 문자열 저장용 Redis 템플릿 제공. */
     @Bean
     public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory connectionFactory) {
         return new StringRedisTemplate(connectionFactory);
     }
 
-    /**
-     * Bucket4j Redis 지원을 위한 Lettuce 클라이언트 빈 생성.
-     */
+    /** Bucket4j의 Redis 버킷 사용을 위한 Lettuce 클라이언트 제공. */
     @Bean
     public RedisClient redisClient() {
         return RedisClient.create(RedisURI.builder()
@@ -52,17 +41,14 @@ public class RedisConfig {
                 .build());
     }
 
-    /**
-     * Bucket4j 분산 환경(Redis) 처리를 위한 ProxyManager 빈 생성.
-     */
+    /** 여러 인스턴스의 처리율 제한 상태 공유용 Redis ProxyManager 제공. */
     @Bean
     public ProxyManager<String> bucket4jProxyManager(RedisClient redisClient) {
         StatefulRedisConnection<String, byte[]> connection = redisClient.connect(
                 RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE)
         );
 
-        // Bucket4j 8.x 이상에서는 withExpirationStrategy() 대신
-        // 기본적으로 BucketConfiguration(Bandwidth)을 분석하여 TTL을 자동 관리합니다.
+        // 버킷 설정 기준의 Redis 키 만료 시각 관리
         return LettuceBasedProxyManager.builderFor(connection)
                 .build();
     }
