@@ -86,6 +86,7 @@
 | KMS | 부분 구현 | AES-GCM 암호화 경계는 구현. 실제 KMS HTTP 호출과 키 회전은 모의 구현 |
 | 로컬 DB/Redis | 구현 | H2 및 Embedded Redis 구성 |
 | CI·보안 검사 | 구현 | Java 21 전체 테스트, Dependency Review·제출, Gitleaks, Dependabot 구성 |
+| Gradle 9 사전 호환성 | 구현 | Wrapper 8.7 고정 및 JUnit Platform 런타임 명시로 deprecation 경고 제거 |
 
 ## 5. 테스트 현황
 
@@ -107,4 +108,4 @@
 | 장애 복구 | DB 장애 헬스체크, 통지 lease 만료·최대 재시도 제외 검증 |
 | 애플리케이션 기동 통합 테스트 | local 프로파일 Spring Context 기동 검증 |
 
-2026-12-23 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 50건이 모두 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.
+2026-12-24 Java 21 / Gradle Wrapper 8.7 기준 단위·통합 테스트 50건이 deprecation 경고 없이 통과했습니다. 상세 후속 과제는 [TODO](TODO.md)에 갱신합니다.

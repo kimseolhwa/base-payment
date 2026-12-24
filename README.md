@@ -87,7 +87,7 @@ src/main/resources/
 
 ## 테스트
 
-2026-12-23 Java 21 / Gradle 8.7 기준 **단위·통합 테스트 50건이 모두 통과**했습니다. 가맹점 API 키 발급·교체·만료·폐기, AES-GCM 암복호화, 결제 세션·승인, Redis 멱등성 동시성, 통지 lease·재시도 한계, 신뢰 프록시, CORS, Circuit Breaker와 DB 장애 헬스체크를 검증합니다.
+2026-12-24 Java 21 / Gradle 8.7 기준 **단위·통합 테스트 50건이 모두 통과**했습니다. `--warning-mode all`에서도 deprecation 경고가 발생하지 않습니다. 가맹점 API 키 발급·교체·만료·폐기, AES-GCM 암복호화, 결제 세션·승인, Redis 멱등성 동시성, 통지 lease·재시도 한계, 신뢰 프록시, CORS, Circuit Breaker와 DB 장애 헬스체크를 검증합니다.
 
 ### 로컬 실행 확인 (2026-12-23)
 

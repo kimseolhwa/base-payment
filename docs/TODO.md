@@ -56,7 +56,7 @@
 - [ ] Actuator 노출 범위와 인증 정책 설정
 - [ ] 구조화 로그, 메트릭, 알림(Webhook 등) 연동
 - [x] GitHub Actions에 `./gradlew clean test`와 의존성 취약점 검사를 추가
-- [ ] Gradle 9 전환 전 deprecation 경고 제거
+- [x] Gradle 9 전환 전 테스트 프레임워크 구현 자동 주입 deprecation 경고 제거
 
 ## P3 — 저장소·문서
 
@@ -88,6 +88,11 @@
 - 동일 멱등성 키 동시 승인 시 결제 원장과 Outbox가 각각 1건만 저장되는지 검증
 - 신뢰 프록시·CORS·인증정보 마스킹 및 DB 장애 헬스체크 검증
 - API 키 원문 비저장, 복수 키 인증, 만료 거부, 교체 유예와 폐기 이력 검증
+
+## 2026-12-24 검증 기록
+
+- `junit-platform-launcher` 런타임 의존성을 명시해 Gradle 9에서 제거되는 자동 주입 의존 해소
+- `./gradlew clean test --warning-mode all`: deprecation 경고 없이 테스트 50건 통과
 - local 기동 성공: H2, Embedded Redis, Swagger 초기화 확인
 - API 확인: 조회 200, 세션 발급 200, 결제창 200
 - 승인 확인: form-urlencoded 요청 200, 원장과 통지 Outbox 저장 및 비동기 전달 실행
