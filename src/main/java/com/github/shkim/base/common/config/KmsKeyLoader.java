@@ -12,10 +12,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 애플리케이션 기동 시 KMS(키 관리 서버)와 통신하여 도메인별 암호화 키 캐싱 로직 수행.
- * <p>
- * KmsProperties를 주입받아 설정값을 활용하며, RestClient로 외부 통신 수행
- * </p>
+ * 애플리케이션 기동 시 도메인별 모의 암호화 키의 메모리 적재.
+ * 실제 KMS 호출은 미구현이며 운영 환경에서는 키 로딩 방식 교체 필요.
  */
 @Slf4j
 @Component
@@ -27,11 +25,7 @@ public class KmsKeyLoader implements ApplicationRunner {
 
     public static final ConcurrentHashMap<String, String> KEY_CACHE = new ConcurrentHashMap<>();
 
-    /**
-     * 스프링 컨텍스트 로드 완료 직후 KMS 서버 연동 및 키 적재 수행
-     *
-     * @param args 실행 시 전달받는 커맨드라인 인수
-     */
+    /** 스프링 컨텍스트 준비 후 설정된 key-set별 모의 키 적재. */
     @Override
     public void run(ApplicationArguments args) {
         log.info("[KMS] 기동 시 암복호화 키 로드 시작... (KMS Server: {})", kmsProperties.serverUrl());
@@ -46,7 +40,7 @@ public class KmsKeyLoader implements ApplicationRunner {
             String keySetId = entry.getValue();
 
             try {
-                // 실제 환경에서는 restClient를 사용해 API 호출
+                // key-set 식별자 기반 로컬 모의 키 생성 및 RestClient를 실제 연동 확장 지점으로 유지
                 String actualKey = "MOCK_SECRET_KEY_FOR_" + keySetId;
 
                 KEY_CACHE.put(domain, actualKey);

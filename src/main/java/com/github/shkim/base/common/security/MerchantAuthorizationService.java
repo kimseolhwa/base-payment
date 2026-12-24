@@ -5,12 +5,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-/**
- * 인증된 가맹점과 요청 리소스의 소유 가맹점이 같은지 검증.
- */
+/** 인증된 가맹점의 요청 데이터 소유권 검증. */
 @Service
 public class MerchantAuthorizationService {
 
+    /** 다른 가맹점 결제정보 접근 방지를 위한 merchantId 일치 여부 확인. */
     public void verifyMerchant(String requestedMerchantId) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null

@@ -3,16 +3,11 @@ package com.github.shkim.base.inquiry.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
-/**
- * 조회(Inquiry) 도메인 API 요청 DTO 모음.
- * <p>
- * Java 21 record를 활용하여 불변 객체 보장 및 파라미터 검증(@Valid) 로직 간결화 수행
- * </p>
- */
+/** 결제 조회 API 요청 DTO 정의. */
 public class InquiryRequests {
 
     /**
-     * 가맹점 ID와 주문 ID가 모두 필요한 결제 상세 내역 조회 요청 DTO
+     * 가맹점 ID와 주문 ID로 결제 상세 내역을 조회하는 요청
      *
      * @param merchantId 가맹점 식별 ID
      * @param orderId 주문 식별 ID
@@ -27,7 +22,7 @@ public class InquiryRequests {
     ) {}
 
     /**
-     * 가맹점 ID만 필요한 상점 환경 정보 조회 요청 DTO (확장성 예시)
+     * 가맹점 ID로 상점 정보를 조회하는 요청
      */
     @Schema(description = "상점 정보 조회 요청 DTO")
     public record MerchantInfoReq(

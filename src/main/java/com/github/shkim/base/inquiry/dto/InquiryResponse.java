@@ -4,10 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
 /**
- * 조회(Inquiry) 도메인 공통 API 응답 DTO.
- * <p>
- * 비즈니스 로직 처리 후 결과 코드, 메시지, 상세 데이터를 감싸서 반환 처리
- * </p>
+ * 결제 조회 결과 코드, 메시지 및 상세 데이터 응답.
  *
  * @param resCd 결과 상태 코드 (정상: 0000)
  * @param resMsg 결과 상세 메시지

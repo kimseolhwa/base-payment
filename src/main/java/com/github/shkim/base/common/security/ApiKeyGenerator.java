@@ -6,7 +6,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * 예측할 수 없는 가맹점 API 키 원문을 생성한다.
+ * 예측하기 어려운 가맹점 API 키 원문 생성.
  */
 @Component
 public class ApiKeyGenerator {

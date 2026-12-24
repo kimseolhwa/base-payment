@@ -8,7 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /**
- * API 키 원문이 저장 계층으로 전달되지 않도록 단방향 해시 경계를 제공한다.
+ * API 키 원문의 저장 계층 전달을 막는 단방향 해시 경계 제공.
  */
 @Component
 public class ApiKeyHasher {

@@ -13,7 +13,7 @@ class MaskingUtilTest {
     @Test
     @DisplayName("결제 승인 폼의 카드번호, 유효기간, 비밀번호를 마스킹한다")
     void masksPaymentFormParameters() {
-        String payload = "sessionId=session-1&cardNo=4111111111111111&expiry=1228&pwd2Digit=12";
+        String payload = "sessionId=session-1&Idempotency-Key=session-1&cardNo=4111111111111111&expiry=1228&pwd2Digit=12";
 
         String masked = MaskingUtil.logMasking(payload, "&");
 
@@ -21,6 +21,7 @@ class MaskingUtilTest {
                 .contains("cardNo=4111********1111")
                 .contains("expiry=****")
                 .contains("pwd2Digit=**")
+                .doesNotContain("session-1")
                 .doesNotContain("4111111111111111");
     }
 

@@ -11,8 +11,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 요청의 원격 주소와 신뢰 프록시 목록을 기준으로 실제 클라이언트 IP를 결정한다.
- * 신뢰하지 않는 원격 주소가 보낸 전달 헤더는 위조 가능성이 있으므로 사용하지 않는다.
+ * 요청 원격 주소와 신뢰 프록시 목록을 기준으로 실제 클라이언트 IP 결정.
+ * 위조 가능성이 있는 비신뢰 원격 주소의 전달 헤더 사용 제외.
  */
 @Component
 public class ClientIpResolver {
@@ -28,12 +28,12 @@ public class ClientIpResolver {
     }
 
     /**
-     * 프록시 체인을 가장 가까운 프록시부터 역순으로 확인해 첫 비신뢰 주소를 반환한다.
+     * 프록시 체인을 가장 가까운 프록시부터 역순으로 확인해 첫 비신뢰 주소 반환.
      */
     public String resolve(HttpServletRequest request) {
         String remoteAddress = request.getRemoteAddr();
         if (!isTrusted(remoteAddress)) {
-            // 직접 연결한 클라이언트가 전달 헤더를 임의로 넣어도 원격 주소만 신뢰한다.
+            // 직접 연결한 클라이언트의 임의 전달 헤더를 제외하고 원격 주소만 신뢰
             return remoteAddress;
         }
 
@@ -44,7 +44,7 @@ public class ClientIpResolver {
 
         String[] chain = forwardedFor.split(",");
         String resolved = remoteAddress;
-        // 오른쪽은 현재 서버에 가까운 프록시, 왼쪽은 원본 클라이언트에 가까운 주소다.
+        // 오른쪽은 현재 서버에 가까운 프록시, 왼쪽은 원본 클라이언트에 가까운 주소
         for (int index = chain.length - 1; index >= 0; index--) {
             String candidate = chain[index].trim();
             if (!isIpLiteral(candidate)) {
@@ -72,7 +72,7 @@ public class ClientIpResolver {
     private record CidrRange(byte[] network, int prefixLength) {
 
         /**
-         * 설정 오류를 애플리케이션 기동 시점에 발견할 수 있도록 CIDR을 즉시 검증한다.
+         * 애플리케이션 기동 시점의 설정 오류 확인을 위한 CIDR 즉시 검증.
          */
         private static CidrRange parse(String cidr) {
             String[] parts = cidr.split("/", 2);

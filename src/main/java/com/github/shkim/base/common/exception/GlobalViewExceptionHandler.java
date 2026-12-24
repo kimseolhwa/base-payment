@@ -11,16 +11,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.ModelAndView;
 
 /**
- * UI(View) 화면 전용 예외 처리 어드바이스.
- * <p>
- * View 화면을 렌더링하는 컨트롤러(CertViewController 등)에서 발생하는 예외를 캐치하여
- * 지정된 Thymeleaf 에러 페이지로 포워딩
- * </p>
+ * 결제창 Controller에서 발생한 예외의 Thymeleaf 오류 화면 변환.
+ * JSON API 예외와 분리하기 위한 View Controller로의 적용 대상 제한.
  */
 @Slf4j
-// CertApiController는 JSON 응답을 위해 GlobalExceptionHandler가 처리하도록 두고,
-// 이 클래스는 특정 패키지 지정 대신 @ControllerAdvice 어노테이션 속성인 assignableTypes 등을 통해 제한하는 것이 좋지만,
-// 간단하게 패키지로 지정하되 API 경로는 제외하는 방식으로 동작합니다. (현재 구조 유지)
 @ControllerAdvice(assignableTypes = {com.github.shkim.base.cert.controller.CertViewController.class})
 @RequiredArgsConstructor
 public class GlobalViewExceptionHandler {

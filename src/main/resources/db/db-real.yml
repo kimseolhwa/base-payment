@@ -8,6 +8,3 @@ spring:
       maximum-pool-size: 10
       max-lifetime: 580000 # DB의 wait_timeout보다 약간 짧게 설정하여 유실 방지
       connection-test-query: SELECT 1
-  cache:
-    jcache:
-      config: classpath:ehcache/ehcache-dev.xml

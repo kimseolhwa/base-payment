@@ -4,10 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 전역 API 응답 코드 및 메시지 키를 정의하는 Enum 클래스.
- * <p>
- * 비즈니스 로직 성공/실패 상태를 표준화하고, 메시지는 properties 파일을 통해 다국어 처리
- * </p>
+ * API 성공·실패 상태를 표준화하는 응답 코드와 다국어 메시지 키 정의.
  */
 @Getter
 @RequiredArgsConstructor

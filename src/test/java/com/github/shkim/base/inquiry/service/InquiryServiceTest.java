@@ -54,7 +54,7 @@ class InquiryServiceTest {
         // 매퍼 및 MessageUtils Mocking
         given(inquiryMapper.selectPaymentDetail(any(InquiryRequests.PaymentDetailReq.class))).willReturn(mockDbResult);
         given(messageUtils.getMessage(eq(ResponseCode.SUCCESS.getMessageKey()))).willReturn("Processed successfully.");
-        given(cryptoService.decrypt("payment", "encrypted-card-number")).willReturn("12345678");
+        given(cryptoService.decrypt("payment", "encrypted-card-number")).willReturn("4111111111111111");
 
         // when
         InquiryResponse response = inquiryService.getPaymentDetail(req);
@@ -67,8 +67,7 @@ class InquiryServiceTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> responseData = (Map<String, Object>) response.data();
         assertThat(responseData.get("STATUS")).isEqualTo("SUCCESS");
-        // 복호화 결과(암호화 접두어가 제거되었는지) 확인
-        assertThat(responseData.get("card_no")).isEqualTo("12345678");
+        assertThat(responseData.get("card_no")).isEqualTo("4111********1111");
 
         verify(inquiryMapper).selectPaymentDetail(req);
     }

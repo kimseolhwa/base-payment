@@ -22,10 +22,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 외부 가맹점 API 연동 시 Authorization 헤더를 통해 인증을 수행하는 커스텀 필터.
- * <p>
- * /api/** 경로로 들어오는 요청에 대해 가맹점의 Secret Key를 검증합니다.
- * </p>
+ * 가맹점 API의 Bearer 키 검증 및 인증된 merchantId의 SecurityContext 저장.
+ * 결제 세션으로 검증하는 브라우저 승인 API의 필터 대상 제외.
  */
 @Slf4j
 @Component
@@ -41,7 +39,7 @@ public class MerchantAuthenticationFilter extends OncePerRequestFilter {
 
         String requestURI = request.getRequestURI();
 
-        // 1. /api/로 시작하지 않거나 사용자의 브라우저(폼 전송)에서 호출되는 경우, Swagger/상태 체크 등은 검증 제외
+        // 브라우저 결제 승인의 서버 발급 결제 세션 기반 검증
         if (!requestURI.startsWith("/api/")
             || requestURI.startsWith("/api/v1/cert/approve")
             || requestURI.contains("/swagger-ui")
@@ -50,7 +48,6 @@ public class MerchantAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 2. Authorization 헤더 추출 (예: Authorization: Bearer sec_test_abc123)
         String authHeader = request.getHeader("Authorization");
         if (!StringUtils.hasText(authHeader) || !authHeader.startsWith("Bearer ")) {
             log.warn("[Authentication] 인증 헤더 누락 또는 형식 오류. URI: {}", requestURI);
@@ -58,7 +55,6 @@ public class MerchantAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 3. API 키 해시 기반 활성 가맹점 검증
         String token = authHeader.substring(7);
         String merchantId = merchantCredentialService.authenticate(token).orElse(null);
         if (!StringUtils.hasText(merchantId)) {
@@ -78,16 +74,14 @@ public class MerchantAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    /**
-     * 인증 실패 시 JSON 형식으로 에러 응답 반환
-     */
+    /** 인증 실패 요청의 필터 체인 중단 및 공통 JSON 오류 응답. */
     private void sendErrorResponse(HttpServletResponse response, HttpStatus status, String message) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
 
         Map<String, Object> errorBody = new HashMap<>();
-        errorBody.put("res_cd", "4010"); // 커스텀 인증 에러 코드
+        errorBody.put("res_cd", "4010");
         errorBody.put("res_msg", message);
 
         response.getWriter().write(objectMapper.writeValueAsString(errorBody));

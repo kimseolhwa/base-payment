@@ -3,6 +3,7 @@
 
 <mapper namespace="com.github.shkim.base.common.security.MerchantMapper">
 
+    <!-- 활성 가맹점의 유효한 키와 교체 유예기간 내 키만 인증 -->
     <select id="selectValidApiKeyByHash" resultType="com.github.shkim.base.common.security.MerchantApiKey">
         SELECT k.key_id,
                k.merchant_id,
@@ -25,6 +26,7 @@
            )
     </select>
 
+    <!-- 키 교체 중 다른 변경 방지를 위한 대상 행 잠금 -->
     <select id="selectApiKeyForUpdate" resultType="com.github.shkim.base.common.security.MerchantApiKey">
         SELECT key_id,
                merchant_id,
@@ -57,6 +59,7 @@
         )
     </insert>
 
+    <!-- 상태가 변경된 키의 재전환 방지를 위한 ACTIVE 조건 갱신 -->
     <update id="transitionToGrace">
         UPDATE merchant_api_key
            SET status = 'GRACE',
@@ -67,6 +70,7 @@
            AND status = 'ACTIVE'
     </update>
 
+    <!-- 폐기 대상을 현재 인증 가능한 ACTIVE 또는 GRACE 키로 제한 -->
     <update id="revokeApiKey">
         UPDATE merchant_api_key
            SET status = 'REVOKED',

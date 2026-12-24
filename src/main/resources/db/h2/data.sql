@@ -1,7 +1,7 @@
 INSERT INTO merchant_info (merchant_id, merchant_name, status, reg_dt)
 VALUES ('TEST_M001', '테스트 가맹점', 'ACTIVE', CURRENT_TIMESTAMP);
 
--- local 데모 키(sec_test_abc123)의 SHA-256 해시만 저장한다.
+-- local 데모 키(sec_test_abc123)의 SHA-256 해시만 저장
 INSERT INTO merchant_api_key (
     key_id, merchant_id, secret_key_hash, status, issued_at, expires_at
 ) VALUES (

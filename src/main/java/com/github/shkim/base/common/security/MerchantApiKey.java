@@ -7,7 +7,7 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * 원문을 제외한 가맹점 API 키 메타데이터와 해시를 표현한다.
+ * 원문을 제외한 가맹점 API 키 메타데이터와 해시 표현.
  */
 @Getter
 @Setter

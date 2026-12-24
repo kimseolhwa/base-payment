@@ -12,17 +12,14 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * 개인정보 및 민감 데이터 마스킹 처리를 위한 공통 유틸리티 클래스.
- * <p>
- * 정규식 룰(Rule)을 기반으로 문자열, Map, List 내의 민감 데이터(카드번호, 주민번호 등) 치환
- * </p>
+ * 문자열, Map, List 및 HTTP 헤더의 민감정보 마스킹 유틸리티.
  */
 public class MaskingUtil {
 
     final static String DEFAULT_MASKING_CHAR = "*";
 
     /**
-     * 마스킹 대상 및 치환 방식을 정의하는 룰 객체
+     * 마스킹 대상 필드와 치환 범위를 정의하는 규칙.
      */
     @Getter
     public static class MaskingRule {
@@ -60,6 +57,8 @@ public class MaskingUtil {
         RULES.add(new MaskingRule("accessToken", ".*", -1, -1, true));
         RULES.add(new MaskingRule("access_token", ".*", -1, -1, true));
         RULES.add(new MaskingRule("authorization", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("sessionId", ".*", -1, -1, true));
+        RULES.add(new MaskingRule("Idempotency-Key", ".*", -1, -1, true));
     }
 
     /**
@@ -113,8 +112,8 @@ public class MaskingUtil {
     }
 
     /**
-     * 외부 연동 로그에 기록할 HTTP 헤더에서 인증정보를 제거한다.
-     * 원본 헤더 객체는 변경하지 않고 로그 전용 복사본을 반환한다.
+     * 외부 연동 로그에 기록할 HTTP 헤더의 인증정보 제거.
+     * 원본 헤더 객체를 유지한 로그 전용 복사본 반환.
      */
     public static Map<String, List<String>> maskHeaders(HttpHeaders headers) {
         Map<String, List<String>> maskedHeaders = new LinkedHashMap<>();
@@ -129,7 +128,7 @@ public class MaskingUtil {
     }
 
     /**
-     * JSON 형식 등으로 파싱된 Map 자료구조 내부의 민감 정보 재귀적 마스킹
+     * JSON에서 변환된 Map 내부의 민감정보 재귀적 마스킹.
      *
      * @param map 원본 Map 객체
      * @param maskChar 치환할 문자

@@ -9,7 +9,7 @@ import java.time.Clock;
 public class ApiKeyConfig {
 
     /**
-     * 키 만료와 유예기간 계산을 테스트에서 고정할 수 있도록 시간을 빈으로 분리한다.
+     * 테스트에서 키 만료와 유예기간 계산을 고정하기 위한 시간 빈 분리.
      */
     @Bean
     public Clock apiKeyClock() {

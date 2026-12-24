@@ -15,8 +15,8 @@ import java.util.Arrays;
 import java.util.Base64;
 
 /**
- * KMS 로더가 제공한 키 소재를 사용하는 AES-256-GCM 구현.
- * 실제 운영에서는 KMS가 평문 키를 직접 노출하지 않는 구조로 교체해야 함.
+ * KMS 로더의 모의 키 소재를 이용한 카드정보 AES-256-GCM 암복호화.
+ * 운영 환경에서 평문 키 소재를 애플리케이션 메모리에 보관하지 않는 KMS 연동 필요.
  */
 @Service
 public class AesGcmCryptoService implements CryptoService {
@@ -72,6 +72,7 @@ public class AesGcmCryptoService implements CryptoService {
     }
 
     private SecretKeySpec key(String domain) throws Exception {
+        // 다른 업무 데이터와의 키 공유 방지를 위한 도메인별 키 소재 분리
         String keyMaterial = KmsKeyLoader.KEY_CACHE.get(domain);
         if (!StringUtils.hasText(keyMaterial)) {
             throw new IllegalStateException("KMS Key not found for domain: " + domain);
