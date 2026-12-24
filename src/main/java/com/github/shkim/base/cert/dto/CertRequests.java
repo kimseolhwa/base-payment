@@ -8,12 +8,12 @@ import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 
 /**
- * 결제 인증(Cert) 도메인 API 요청 DTO 모음.
+ * 결제 세션 발급과 승인 API 요청 DTO 정의.
  */
 public class CertRequests {
 
     /**
-     * 프론트엔드/외부 가맹점에서 결제창(UI)을 띄우기 위해 최초 인증 세션을 요청하는 DTO
+     * 결제창 렌더링에 필요한 주문정보와 복귀 URL을 담는 세션 발급 요청.
      */
     @Schema(description = "결제 세션 생성 요청 DTO")
     public record CreateSessionReq(
@@ -36,7 +36,7 @@ public class CertRequests {
     ) {}
     
     /**
-     * 사용자가 렌더링된 화면에서 카드 정보를 입력하고 '결제 승인'을 누를 때 폼으로 전송되는 DTO
+     * 결제창에서 Form 형식으로 전달하는 카드 승인 요청.
      */
     public record ApprovePaymentReq(
             @NotBlank(message = "세션 ID는 필수입니다.") String sessionId,

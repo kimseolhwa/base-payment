@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
 /**
- * 결제 인증(Cert) 도메인 API 응답 DTO.
+ * 결제 세션 발급과 승인 API의 공통 응답.
  */
 @Builder
 @Schema(description = "결제 인증 공통 응답 DTO")

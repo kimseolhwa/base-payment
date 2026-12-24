@@ -6,11 +6,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * API 멱등성(Idempotency) 보장을 위한 커스텀 애노테이션.
- * <p>
- * 결제 승인, 노티 발송 등 중복 실행 시 치명적인 부작용이 발생하는
- * 쓰기(Write) 로직 컨트롤러 메서드에 부여하여 중복 요청 차단 수행
- * </p>
+ * 같은 멱등성 키로 들어온 쓰기 요청의 중복 실행을 막는 API 메서드에 사용.
+ * 실제 처리와 응답 재현은 IdempotencyAspect가 담당.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

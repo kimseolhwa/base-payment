@@ -44,11 +44,11 @@ public class CertApiController {
 
     @Operation(summary = "결제 승인", description = "결제창에서 수집된 카드 정보를 바탕으로 최종 결제 승인을 수행합니다.")
     @PostMapping(value = "/approve", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-    @Idempotent // 중복 결제(따닥) 방지를 위한 멱등성 보장 AOP
+    @Idempotent
     public ResponseEntity<CertResponse> approvePayment(
             @Valid @ModelAttribute CertRequests.ApprovePaymentReq request,
             @RequestParam(name = "Idempotency-Key") String idempotencyKey) {
-        log.info("[Cert API] 결제 승인 요청: sessionId={}", request.sessionId());
+        log.info("[Cert API] 결제 승인 요청 수신");
 
         CertResponse response = certService.approvePayment(request, idempotencyKey);
         return ResponseEntity.ok(response);

@@ -18,16 +18,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * REST API(inquiry, noti 등) 전용 예외 처리 어드바이스.
- * <p>
- * API 경로(/api/**)에서 발생하는 예외를 캐치하여 JSON 형태로 응답
- * </p>
+ * 결제 조회·통지·승인 REST API의 공통 JSON 예외 응답 처리.
  */
 @Slf4j
 @RestControllerAdvice(basePackages = {
         "com.github.shkim.base.inquiry",
         "com.github.shkim.base.noti",
-        "com.github.shkim.base.cert" // 추가: CertApiController도 REST 방식으로 동작하므로 여기서 에러를 잡도록 수정
+        "com.github.shkim.base.cert" // CertApiController의 JSON 오류 응답 처리
 })
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
@@ -41,6 +38,15 @@ public class GlobalExceptionHandler {
         return createJsonResponse(HttpStatus.BAD_REQUEST, ResponseCode.BAD_REQUEST.getCode(), resMsg);
     }
 
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidRequestException(InvalidRequestException e) {
+        log.warn("[API Invalid Request] {}", e.getMessage());
+        return createJsonResponse(
+                HttpStatus.BAD_REQUEST,
+                ResponseCode.VALIDATION_ERROR.getCode(),
+                e.getMessage());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidationException(MethodArgumentNotValidException e, HttpServletRequest request) {
         String errorMessage = e.getBindingResult().getAllErrors().getFirst().getDefaultMessage();
@@ -48,7 +54,7 @@ public class GlobalExceptionHandler {
         return createJsonResponse(HttpStatus.BAD_REQUEST, ResponseCode.VALIDATION_ERROR.getCode(), errorMessage);
     }
 
-    // HTML Form (@ModelAttribute) 유효성 검사 에러 처리 추가
+    // HTML Form(@ModelAttribute) 바인딩 오류의 JSON 응답 처리
     @ExceptionHandler(BindException.class)
     public ResponseEntity<Map<String, Object>> handleBindException(BindException e, HttpServletRequest request) {
         String errorMessage = e.getBindingResult().getAllErrors().getFirst().getDefaultMessage();
@@ -85,7 +91,7 @@ public class GlobalExceptionHandler {
         return createJsonResponse(HttpStatus.CONFLICT, ResponseCode.CONFLICT.getCode(), "이미 처리된 주문입니다.");
     }
 
-    // 처리율 제한 초과 예외 처리 (429 Too Many Requests)
+    // 처리율 제한 초과 시 429 응답 처리
     @ExceptionHandler(RateLimitException.class)
     public ResponseEntity<Map<String, Object>> handleRateLimitException(RateLimitException e, HttpServletRequest request) {
         log.warn("[API Rate Limit Exceeded] {}", e.getMessage());
