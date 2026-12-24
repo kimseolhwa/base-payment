@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: 전체 Git 이력 체크아웃
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # 삭제된 과거 커밋의 비밀정보 검사를 위한 전체 이력 조회
           fetch-depth: 0
@@ -39,7 +39,7 @@ jobs:
 
     steps:
       - name: 소스 체크아웃
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: 의존성 변경 검토
         uses: actions/dependency-review-action@v5
@@ -58,7 +58,7 @@ jobs:
 
     steps:
       - name: 소스 체크아웃
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Java 21 설정
         uses: actions/setup-java@v5
