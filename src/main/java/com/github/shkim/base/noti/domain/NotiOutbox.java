@@ -22,6 +22,7 @@ public class NotiOutbox {
     private int failureCount;
     private String lastError;
     private LocalDateTime nextAttemptAt;
+    private String leaseToken;
     private LocalDateTime sentAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

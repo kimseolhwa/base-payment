@@ -3,6 +3,7 @@
 
 <mapper namespace="com.github.shkim.base.noti.mapper.NotiMapper">
 
+    <!-- 결제 원장과 같은 트랜잭션에서 최초 PENDING Outbox 저장 -->
     <insert id="insertNotiHistory"
             parameterType="com.github.shkim.base.noti.domain.NotiOutbox"
             useGeneratedKeys="true"
@@ -30,7 +31,8 @@
                  )
     </insert>
 
-    <select id="findById" resultType="com.github.shkim.base.noti.domain.NotiOutbox">
+    <!-- 선점 작업자만 payload를 읽도록 lease_token 동시 확인 -->
+    <select id="findClaimedById" resultType="com.github.shkim.base.noti.domain.NotiOutbox">
         SELECT seq,
                merchant_id,
                order_id,
@@ -40,13 +42,16 @@
                failure_count,
                last_error,
                next_attempt_at,
+               lease_token,
                sent_at,
                created_at,
                updated_at
           FROM noti_history
          WHERE seq = #{seq}
+           AND lease_token = #{leaseToken}
     </select>
 
+    <!-- 미선점 또는 lease 만료 건의 오래된 순서 제한 조회 -->
     <select id="findRetryableIds" resultType="long">
         SELECT seq
           FROM noti_history
@@ -57,9 +62,11 @@
          LIMIT #{limit}
     </select>
 
+    <!-- 조건부 UPDATE의 영향 행 수를 통한 단일 작업자의 전달 권한 획득 -->
     <update id="claimForDelivery">
         UPDATE noti_history
            SET next_attempt_at = #{leaseUntil},
+               lease_token = #{leaseToken},
                updated_at = CURRENT_TIMESTAMP
          WHERE seq = #{seq}
            AND delivery_status IN ('PENDING', 'FAILED')
@@ -67,24 +74,30 @@
            AND next_attempt_at &lt;= CURRENT_TIMESTAMP
     </update>
 
+    <!-- lease 만료 후 재선점된 작업의 이전 작업자 완료 처리 방지 -->
     <update id="markSuccess">
         UPDATE noti_history
            SET delivery_status = 'SUCCESS',
                last_error = NULL,
                next_attempt_at = NULL,
+               lease_token = NULL,
                sent_at = CURRENT_TIMESTAMP,
                updated_at = CURRENT_TIMESTAMP
          WHERE seq = #{seq}
+           AND lease_token = #{leaseToken}
     </update>
 
+    <!-- 현재 선점 작업자만 실패 횟수와 다음 재시도 시각 갱신 -->
     <update id="markFailed">
         UPDATE noti_history
            SET delivery_status = 'FAILED',
                failure_count = failure_count + 1,
                last_error = #{lastError},
                next_attempt_at = #{nextAttemptAt},
+               lease_token = NULL,
                updated_at = CURRENT_TIMESTAMP
          WHERE seq = #{seq}
+           AND lease_token = #{leaseToken}
     </update>
 
 </mapper>

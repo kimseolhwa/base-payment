@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 외부 시스템으로의 노티(알림) 발송을 담당하는 컨트롤러.
+ * 인증된 가맹점의 결제 결과 통지 요청 접수.
  */
 @Tag(name = "Noti API", description = "결제 노티(알림) 발송 관련 API")
 @Slf4j

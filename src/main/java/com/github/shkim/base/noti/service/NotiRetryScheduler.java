@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.concurrent.Executor;
 
+/** 실패했거나 전달되지 않은 Outbox 조회 및 Spring 관리 Executor에 재전달 작업 등록. */
 @Component
 public class NotiRetryScheduler {
 
@@ -22,6 +23,7 @@ public class NotiRetryScheduler {
         this.notificationExecutor = notificationExecutor;
     }
 
+    /** 한 번의 스케줄 실행에서 설정된 배치 크기만큼 재시도 대상 전달. */
     @Scheduled(
             fixedDelayString = "${app.notification.retry-fixed-delay:30000}",
             initialDelayString = "${app.notification.retry-initial-delay:60000}"

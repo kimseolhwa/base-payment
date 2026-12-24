@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 public class NotiRequests {
 
     /**
-     * 노티 발송 요청 파라미터 레코드
+     * 결제 결과 통지 Outbox 저장 요청.
      */
     @Schema(description = "노티 발송 요청 DTO")
     public record SendReq(

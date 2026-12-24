@@ -1,4 +1,4 @@
--- 애플리케이션 기동 시 테이블 자동 생성
+-- 결제 원장. 동일 가맹점 주문의 중복 승인을 최종 차단하는 복합 기본 키
 CREATE TABLE IF NOT EXISTS payment_history (
     merchant_id VARCHAR(50) NOT NULL,
     order_id VARCHAR(50) NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS payment_history (
     PRIMARY KEY (merchant_id, order_id)
  );
 
--- 노티 발송 이력 테이블
+-- 결제 결과 통지를 비동기로 전달하기 위한 Outbox
 CREATE TABLE IF NOT EXISTS noti_history (
     seq BIGINT AUTO_INCREMENT PRIMARY KEY,
    merchant_id VARCHAR(50) NOT NULL,
@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS noti_history (
     delivery_status VARCHAR(10) NOT NULL DEFAULT 'PENDING',
     failure_count INT NOT NULL DEFAULT 0,
     last_error VARCHAR(1000),
-    next_attempt_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    next_attempt_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    -- 선점 작업자만 전달 결과를 갱신할 수 있도록 발급하는 소유권 토큰
+    lease_token VARCHAR(36),
     sent_at TIMESTAMP,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -38,7 +40,7 @@ CREATE TABLE IF NOT EXISTS merchant_info (
     reg_dt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 가맹점별 복수 API 키와 교체 유예기간을 관리한다. 폐기된 키도 감사 목적으로 삭제하지 않는다.
+-- 가맹점별 복수 API 키와 교체 유예기간 관리. 감사 목적의 폐기 키 유지
 CREATE TABLE IF NOT EXISTS merchant_api_key (
     key_id VARCHAR(50) PRIMARY KEY,
     merchant_id VARCHAR(50) NOT NULL,
@@ -56,7 +58,7 @@ CREATE TABLE IF NOT EXISTS merchant_api_key (
 CREATE INDEX IF NOT EXISTS idx_merchant_api_key_auth
     ON merchant_api_key (secret_key_hash, status, expires_at);
 
--- 발급·교체·폐기 이벤트를 별도 적재해 키 변경 이력을 추적한다.
+-- 발급·교체·폐기 이벤트의 별도 적재를 통한 키 변경 이력 추적
 CREATE TABLE IF NOT EXISTS merchant_api_key_event (
     event_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     key_id VARCHAR(50) NOT NULL,

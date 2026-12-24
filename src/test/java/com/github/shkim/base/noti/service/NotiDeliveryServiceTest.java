@@ -35,28 +35,30 @@ class NotiDeliveryServiceTest {
     @Test
     @DisplayName("전달 lease를 획득하지 못하면 중복 호출하지 않는다")
     void skipsWhenClaimFails() {
-        given(notiOutboxService.claim(1L)).willReturn(false);
+        given(notiOutboxService.claim(1L)).willReturn(Optional.empty());
 
         notiDeliveryService.deliver(1L);
 
         verify(externalNotiClient, never()).callExternalApi(org.mockito.ArgumentMatchers.any());
-        verify(notiOutboxService, never()).markSuccess(1L);
+        verify(notiOutboxService, never()).markSuccess(
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test
     @DisplayName("외부 통지 성공 시 SUCCESS 상태로 변경한다")
     void marksSuccess() {
         NotiOutbox outbox = outbox(0);
-        given(notiOutboxService.claim(1L)).willReturn(true);
-        given(notiOutboxService.findById(1L)).willReturn(Optional.of(outbox));
+        given(notiOutboxService.claim(1L)).willReturn(Optional.of("lease-1"));
+        given(notiOutboxService.findClaimedById(1L, "lease-1")).willReturn(Optional.of(outbox));
         given(externalNotiClient.callExternalApi(org.mockito.ArgumentMatchers.any()))
                 .willReturn("OK");
 
         notiDeliveryService.deliver(1L);
 
-        verify(notiOutboxService).markSuccess(1L);
+        verify(notiOutboxService).markSuccess(1L, "lease-1");
         verify(notiOutboxService, never()).markFailed(
                 org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.any());
     }
@@ -65,8 +67,8 @@ class NotiDeliveryServiceTest {
     @DisplayName("외부 통지 실패 시 오류와 다음 재시도 시각을 기록한다")
     void recordsFailureAndRetryTime() {
         NotiOutbox outbox = outbox(2);
-        given(notiOutboxService.claim(1L)).willReturn(true);
-        given(notiOutboxService.findById(1L)).willReturn(Optional.of(outbox));
+        given(notiOutboxService.claim(1L)).willReturn(Optional.of("lease-1"));
+        given(notiOutboxService.findClaimedById(1L, "lease-1")).willReturn(Optional.of(outbox));
         given(externalNotiClient.callExternalApi(org.mockito.ArgumentMatchers.any()))
                 .willThrow(new NotificationDeliveryException("연결 실패", new RuntimeException("timeout")));
 
@@ -74,9 +76,9 @@ class NotiDeliveryServiceTest {
         notiDeliveryService.deliver(1L);
 
         ArgumentCaptor<LocalDateTime> retryAt = ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(notiOutboxService).markFailed(eq(1L), eq("연결 실패"), retryAt.capture());
+        verify(notiOutboxService).markFailed(eq(1L), eq("lease-1"), eq("연결 실패"), retryAt.capture());
         assertThat(retryAt.getValue()).isAfter(before);
-        verify(notiOutboxService, never()).markSuccess(1L);
+        verify(notiOutboxService, never()).markSuccess(1L, "lease-1");
     }
 
     private NotiOutbox outbox(int failureCount) {

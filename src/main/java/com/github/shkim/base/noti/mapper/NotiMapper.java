@@ -11,17 +11,19 @@ import java.util.List;
 public interface NotiMapper {
     int insertNotiHistory(NotiOutbox outbox);
 
-    NotiOutbox findById(long seq);
+    NotiOutbox findClaimedById(@Param("seq") long seq, @Param("leaseToken") String leaseToken);
 
     List<Long> findRetryableIds(@Param("maxAttempts") int maxAttempts, @Param("limit") int limit);
 
     int claimForDelivery(@Param("seq") long seq,
                          @Param("maxAttempts") int maxAttempts,
-                         @Param("leaseUntil") LocalDateTime leaseUntil);
+                         @Param("leaseUntil") LocalDateTime leaseUntil,
+                         @Param("leaseToken") String leaseToken);
 
-    int markSuccess(@Param("seq") long seq);
+    int markSuccess(@Param("seq") long seq, @Param("leaseToken") String leaseToken);
 
     int markFailed(@Param("seq") long seq,
+                   @Param("leaseToken") String leaseToken,
                    @Param("lastError") String lastError,
                    @Param("nextAttemptAt") LocalDateTime nextAttemptAt);
 }
