@@ -25,11 +25,12 @@
 
 ## 기술 스택
 
-- Java 21, Spring Boot 3.2.4, Gradle 8.7
+- Java 21, Spring Boot 3.5.16, Gradle 8.14.9
 - Spring MVC, Security, Validation, AOP, Thymeleaf
-- MyBatis, H2(local), MySQL 연결 설정 예시
-- Redis, Embedded Redis, Bucket4j
-- Resilience4j Circuit Breaker, Spring 관리 Executor
+- MyBatis Spring Boot Starter 3.0.3, H2(local), MySQL 연결 설정 예시
+- Redis, Embedded Redis 1.4.3, Bucket4j 8.10.1
+- Springdoc OpenAPI 2.10.2, Resilience4j 2.2.0
+- OWASP Dependency Check 13.1.0
 - JUnit 5, Mockito, AssertJ
 
 ## 프로젝트 구조
