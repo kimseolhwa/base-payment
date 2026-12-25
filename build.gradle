@@ -54,7 +54,7 @@ dependencies {
 
     // Redis 및 요청 제어
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-    implementation 'com.github.codemonstur:embedded-redis:1.4.3'
+    implementation 'com.github.codemonstur:embedded-redis:1.4.4'
     implementation 'com.bucket4j:bucket4j-core:8.10.1'
     implementation 'com.bucket4j:bucket4j-redis:8.10.1'
 
