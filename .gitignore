@@ -46,6 +46,9 @@ bin/
 ### Logs ###
 logs/
 *.log
+*.hprof
+hs_err_pid*.log
+replay_pid*.log
 
 ### Environment & Secrets (보안) ###
 .env
