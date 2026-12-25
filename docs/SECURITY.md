@@ -36,3 +36,5 @@
 ## 저장소 비밀정보 검사
 
 `.env`, 개인 키, 인증서, keystore, 로그와 IDE 설정은 `.gitignore`에서 제외합니다. GitHub Actions는 Gitleaks로 전체 Git 이력을 검사하며 Dependabot과 Dependency Review 설정을 유지합니다. 데모 값과 실제 비밀정보를 구분하더라도 운영 자격 증명이 노출된 경우에는 즉시 폐기·교체해야 합니다.
+
+OWASP Dependency Check는 `NVD_API_KEY` 환경 변수를 통해 NVD API 키를 주입받아 별도 태스크로 실행합니다. 생성 보고서와 로컬 NVD 캐시는 빌드 산출물로 관리하며 저장소에 포함하지 않습니다. CPE 기반 결과는 동일 CVE의 모듈별 중복과 기능 사용 여부에 따른 오탐 가능성이 있으므로 Dependabot 및 공급자 권고와 함께 검토합니다.
