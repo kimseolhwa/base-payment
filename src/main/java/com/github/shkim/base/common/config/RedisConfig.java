@@ -8,7 +8,7 @@ import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.ByteArrayCodec;
 import io.lettuce.core.codec.RedisCodec;
 import io.lettuce.core.codec.StringCodec;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -20,24 +20,19 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @Configuration
 public class RedisConfig {
 
-    @Value("${spring.data.redis.host:localhost}")
-    private String redisHost;
-
-    @Value("${spring.data.redis.port:6379}")
-    private int redisPort;
-
     /** 세션과 멱등성 레코드의 문자열 저장용 Redis 템플릿 제공. */
     @Bean
     public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory connectionFactory) {
         return new StringRedisTemplate(connectionFactory);
     }
 
-    /** Bucket4j의 Redis 버킷 사용을 위한 Lettuce 클라이언트 제공. */
+    /** Spring Boot 연결 정보와 Testcontainers 동적 포트를 반영한 Bucket4j Lettuce 클라이언트 제공. */
     @Bean
-    public RedisClient redisClient() {
+    public RedisClient redisClient(DataRedisConnectionDetails connectionDetails) {
+        DataRedisConnectionDetails.Standalone standalone = connectionDetails.getStandalone();
         return RedisClient.create(RedisURI.builder()
-                .withHost(redisHost)
-                .withPort(redisPort)
+                .withHost(standalone.getHost())
+                .withPort(standalone.getPort())
                 .build());
     }
 
