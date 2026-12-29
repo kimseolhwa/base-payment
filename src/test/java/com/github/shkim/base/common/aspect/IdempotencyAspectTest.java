@@ -1,7 +1,7 @@
 package com.github.shkim.base.common.aspect;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.github.shkim.base.common.exception.IdempotencyException;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
@@ -106,7 +106,7 @@ class IdempotencyAspectTest {
         ResponseEntity<?> replayResponse = (ResponseEntity<?>) replay;
         assertThat(replayResponse.getStatusCode().value()).isEqualTo(200);
         JsonNode replayBody = (JsonNode) replayResponse.getBody();
-        assertThat(replayBody.get("resCd").asText()).isEqualTo("0000");
+        assertThat(replayBody.get("resCd").asString()).isEqualTo("0000");
         verify(joinPoint, times(1)).proceed();
     }
 
@@ -204,7 +204,7 @@ class IdempotencyAspectTest {
             JsonNode current = new ObjectMapper().readTree(store.get());
             store.set(new ObjectMapper().writeValueAsString(Map.of(
                     "state", "PROCESSING",
-                    "fingerprint", current.get("fingerprint").asText(),
+                    "fingerprint", current.get("fingerprint").asString(),
                     "ownerToken", "new-owner")));
             return ResponseEntity.ok(Map.of("resCd", "0000"));
         });
@@ -230,7 +230,7 @@ class IdempotencyAspectTest {
                 .willAnswer(invocation -> {
                     JsonNode current = new ObjectMapper().readTree(store.get());
                     String ownerToken = invocation.getArgument(2);
-                    if (current == null || !ownerToken.equals(current.path("ownerToken").asText())) {
+                    if (current == null || !ownerToken.equals(current.path("ownerToken").asString())) {
                         return 0L;
                     }
                     store.set(invocation.getArgument(3));
@@ -241,7 +241,7 @@ class IdempotencyAspectTest {
                 .thenAnswer(invocation -> {
                     JsonNode current = store.get() == null ? null : new ObjectMapper().readTree(store.get());
                     String ownerToken = invocation.getArgument(2);
-                    if (current == null || !ownerToken.equals(current.path("ownerToken").asText())) {
+                    if (current == null || !ownerToken.equals(current.path("ownerToken").asString())) {
                         return 0L;
                     }
                     store.set(null);

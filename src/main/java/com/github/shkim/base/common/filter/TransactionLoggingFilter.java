@@ -1,8 +1,8 @@
 package com.github.shkim.base.common.filter;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.github.shkim.base.common.util.MaskingUtil;
 import com.github.shkim.base.common.web.ClientIpResolver;
 import jakarta.servlet.FilterChain;
@@ -150,8 +150,8 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
                 String body = new String(request.getCachedBody(), StandardCharsets.UTF_8);
                 if (StringUtils.hasText(body)) {
                     JsonNode node = objectMapper.readTree(body);
-                    if (node.has("merchant_id")) return node.get("merchant_id").asText();
-                    if (node.has("merchantId")) return node.get("merchantId").asText();
+                    if (node.has("merchant_id")) return node.get("merchant_id").asString();
+                    if (node.has("merchantId")) return node.get("merchantId").asString();
                 }
             } catch (Exception e) {
                 log.warn("[Trace ID] JSON Body 파싱 실패. 랜덤 아이디로 대체합니다.");

@@ -1,9 +1,9 @@
 package com.github.shkim.base.common.aspect;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.github.shkim.base.common.filter.CachedBodyHttpServletRequest;
 import com.github.shkim.base.common.exception.IdempotencyException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -259,7 +259,7 @@ public class IdempotencyAspect {
     private JsonNode sortJson(JsonNode node) {
         if (node.isObject()) {
             ObjectNode sorted = objectMapper.createObjectNode();
-            Iterator<String> fields = node.fieldNames();
+            Iterator<String> fields = node.propertyNames().iterator();
             TreeMap<String, JsonNode> values = new TreeMap<>();
             fields.forEachRemaining(name -> values.put(name, node.get(name)));
             values.forEach((name, value) -> sorted.set(name, sortJson(value)));

@@ -1,11 +1,14 @@
 package com.github.shkim.base.common.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.boot.http.converter.autoconfigure.ServerHttpMessageConvertersCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -34,11 +37,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .maxAge(3600); // Preflight 결과의 1시간 캐시
     }
 
-    /** JSON 응답 직렬화 시 HTML 의미 문자의 유니코드 이스케이프 변환. */
+    /** JSON 응답 직렬화 시 HTML 의미 문자의 엔티티 이스케이프 변환. */
     @Bean
-    public MappingJackson2HttpMessageConverter jsonEscapeConverter(Jackson2ObjectMapperBuilder builder) {
-        ObjectMapper objectMapper = builder.build();
-        objectMapper.getFactory().setCharacterEscapes(new HtmlCharacterEscapes());
-        return new MappingJackson2HttpMessageConverter(objectMapper);
+    public ServerHttpMessageConvertersCustomizer jsonEscapeConverter(JsonMapper jsonMapper) {
+        JacksonJsonHttpMessageConverter converter = new JacksonJsonHttpMessageConverter(jsonMapper) {
+            @Override
+            protected ObjectWriter customizeWriter(ObjectWriter writer, JavaType javaType, MediaType mediaType) {
+                // 요청 역직렬화 설정은 유지하고 응답 작성 시에만 HTML 이스케이프 정책 적용
+                return super.customizeWriter(writer, javaType, mediaType).with(new HtmlCharacterEscapes());
+            }
+        };
+        return builder -> builder.withJsonConverter(converter);
     }
 }
