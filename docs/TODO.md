@@ -17,7 +17,6 @@
 
 ## 실행 환경과 의존성
 
-- 구버전 Redis 바이너리를 포함한 Embedded Redis를 외부 Redis 실행 방식으로 교체
 - MyBatis Spring Boot Starter의 Boot 4.2 공식 호환 안정 릴리스가 나오면 적용 여부 검토
 - 최신 NVD 데이터로 OWASP Dependency Check를 재검증하고, 이전 보고서에서 탐지된 Spring, Jackson, MySQL Connector/J 및 Swagger UI 취약점의 적용 조건 확인과 호환 가능한 수정 버전 반영
 - 저장소 배포 조건에 맞는 라이선스 선택

@@ -7,7 +7,7 @@ spring:
     timeout-per-shutdown-phase: 20s
 
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local} # 기본은 H2와 Embedded Redis를 사용하는 local 환경
+    active: ${SPRING_PROFILES_ACTIVE:local} # 기본은 H2와 외부 Redis를 사용하는 local 환경
     group:
       local: local, db-local
 

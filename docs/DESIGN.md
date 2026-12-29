@@ -62,12 +62,15 @@ HTTP Logging Filter는 요청마다 `trace_id`를 MDC에 저장하고 요청·�
 
 ## 기술 선택과 제약
 
-- H2와 Embedded Redis: 별도 인프라 없이 결제 흐름을 실행하기 위한 local 구성
+- H2와 Docker Redis: 애플리케이션 로컬 실행용 데이터 저장소 구성
+- Testcontainers: 통합 테스트 클래스마다 동적 포트의 Redis 컨테이너를 제공해 로컬 Redis 상태와 분리
 - MySQL: 드라이버와 연결 프로파일만 제공하며 현재 스키마 마이그레이션은 미구현
 - MyBatis: 결제 원장과 Outbox의 SQL 및 갱신 조건을 명시적으로 관리
 - MyBatis Spring Boot Starter 4.1.0은 upstream 기준 Boot 4.1 호환 릴리스이며, Boot 4.2 지원은 현재 upstream `master`에만 명시되어 있습니다. 이 프로젝트에서는 Boot 4.2.1에서 테스트와 local 기동을 확인했지만, upstream의 4.2 전용 안정 릴리스가 아닙니다.
 - AES-GCM: 카드번호 암호화 경계를 구현하되 실제 KMS 키 관리는 모의 처리
 - Spring Executor: 애플리케이션 생명주기 안에서 비동기 통지 작업 관리
 - Redis Lua: 별도 분산 락 프레임워크 없이 소유권을 원자적으로 확인
+
+로컬과 통합 테스트는 `redis:8.12.2-trixie` 이미지를 공유합니다. 애플리케이션의 Redis 연결은 Spring Boot connection details를 사용해 Testcontainers가 할당한 포트와 Bucket4j Lettuce 연결을 함께 구성합니다.
 
 실제 PG 전문, 정산, 취소, 부분 취소, 운영 KMS와 수신자별 통지 URL 관리는 구현 범위에 포함하지 않습니다.

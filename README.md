@@ -7,7 +7,7 @@
 
 결제 서비스 개발 및 운영 경험을 바탕으로 결제 조회, 인증, 승인, 결과 통지 흐름을 구현한 개인 프로젝트입니다.
 
-중복 결제 요청, 외부 시스템 장애, 트랜잭션 정합성처럼 결제 처리 중 발생할 수 있는 상황을 중심으로 구성했습니다. 실제 PG 승인은 모의 처리하며, H2와 Embedded Redis를 이용해 로컬 환경에서 실행할 수 있습니다.
+중복 결제 요청, 외부 시스템 장애, 트랜잭션 정합성처럼 결제 처리 중 발생할 수 있는 상황을 중심으로 구성했습니다. 실제 PG 승인은 모의 처리하며, H2와 Docker Redis를 이용해 로컬에서 실행할 수 있습니다.
 
 실제 카드나 운영 자격 증명을 사용해서는 안 되며 상용 PG 연동, 운영 KMS, 규정 준수 체계는 포함하지 않습니다.
 
@@ -28,7 +28,7 @@
 - Java 21, Spring Boot 4.2.1, Gradle 8.14.9
 - Spring MVC, Security, Validation, AOP, Thymeleaf, Jackson 3
 - MyBatis Spring Boot Starter 4.1.0, H2(local), MySQL 연결 설정 예시
-- Redis, Embedded Redis 1.4.3, Bucket4j 8.10.1
+- Redis 8.12.2, Bucket4j 8.10.1, Testcontainers 2.0.5
 - Springdoc OpenAPI 3.3.1, Resilience4j 2.4.0
 - OWASP Dependency Check 13.1.0
 - JUnit 5, Mockito, AssertJ
@@ -80,14 +80,22 @@ sequenceDiagram
 
 - JDK 21
 - macOS 또는 Linux
-- `6379` 포트를 사용하는 다른 Redis 프로세스가 없어야 함
+- Docker Engine과 Docker Compose
+- `localhost:6379` 포트를 사용할 수 있어야 함
 
 ```bash
 ./gradlew clean test
+docker compose up -d redis
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-local 프로파일은 H2와 Embedded Redis를 기동하며 Swagger UI는 `http://localhost:8080/swagger-ui.html`에서 확인할 수 있습니다.
+통합 테스트는 Docker를 사용해 Compose와 같은 Redis 이미지를 Testcontainers로 기동합니다. 로컬 애플리케이션을 실행할 때는 Compose Redis를 먼저 시작하며, local 프로파일은 H2와 Compose Redis를 사용합니다. Swagger UI는 `http://localhost:8080/swagger-ui.html`에서 확인할 수 있습니다.
+
+Redis를 중지할 때는 다음 명령을 사용합니다.
+
+```bash
+docker compose stop redis
+```
 
 `/health`는 L4 상태 전환을 모의하기 위해 프로젝트 루트의 `l4check.txt`가 없으면 `503 MAINTENANCE`를 반환합니다. 정상 상태 확인은 다음과 같이 파일을 만든 뒤 수행합니다.
 

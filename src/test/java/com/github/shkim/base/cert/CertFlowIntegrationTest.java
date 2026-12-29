@@ -14,6 +14,10 @@ import com.github.shkim.base.common.security.MerchantApiKeyLifecycleService;
 import com.github.shkim.base.common.security.MerchantCredentialService;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
@@ -58,11 +63,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
 @ExtendWith(OutputCaptureExtension.class)
+@Testcontainers
 class CertFlowIntegrationTest {
 
     private static final String AUTHORIZATION = "Bearer sec_test_abc123";
     private static final String TEST_ORDER_ID = "INTEGRATION-CERT-001";
     private static final Path HEALTH_FILE = Path.of("build/test-l4check.txt");
+
+    // Testcontainers가 동적 포트를 할당해 테스트 간 Redis 포트 충돌 방지
+    @Container
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:8.12.2-trixie"))
+            .withExposedPorts(6379);
 
     @Autowired
     private MockMvc mockMvc;
