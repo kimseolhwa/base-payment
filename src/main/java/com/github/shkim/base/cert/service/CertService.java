@@ -1,7 +1,7 @@
 package com.github.shkim.base.cert.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.github.shkim.base.cert.dto.CertRequests;
 import com.github.shkim.base.cert.dto.CertResponse;
 import com.github.shkim.base.cert.mapper.PaymentMapper;
@@ -66,7 +66,7 @@ public class CertService {
             redisTemplate.opsForValue().set(redisKey, sessionData, SESSION_TTL);
             log.info("[Cert] 결제 세션 생성 완료 - merchantId: {}, orderId: {}",
                     request.merchantId(), request.orderId());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("[Cert] 결제 세션 직렬화 실패", e);
             throw new RuntimeException("결제 세션 생성 중 오류가 발생했습니다.");
         }
@@ -91,7 +91,7 @@ public class CertService {
 
         try {
             return objectMapper.readValue(sessionData, CertRequests.CreateSessionReq.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("[Cert] 결제 세션 역직렬화 실패", e);
             throw new RuntimeException("결제 세션 데이터를 읽을 수 없습니다.");
         }

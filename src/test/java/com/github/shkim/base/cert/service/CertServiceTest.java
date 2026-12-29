@@ -1,6 +1,6 @@
 package com.github.shkim.base.cert.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.github.shkim.base.cert.dto.CertRequests;
 import com.github.shkim.base.cert.mapper.PaymentMapper;
 import com.github.shkim.base.common.crypto.CryptoService;
