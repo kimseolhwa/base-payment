@@ -4,19 +4,25 @@
 
 ## 데이터와 외부 연동
 
-- MySQL용 스키마 마이그레이션 도구를 도입하고 Outbox `lease_token`을 포함한 변경 이력 관리
+- MySQL 스키마 마이그레이션과 MySQL 기반 통합 테스트 구성
 - 실제 KMS 연동 시 데이터 키 발급·회전·기동 실패 정책 정의
-- 실제 PG 연동이 필요할 경우 승인 전문과 오류 코드, 타임아웃 및 망취소 정책 별도 설계
-- 통지 수신 측이 중복 전달을 식별할 수 있는 계약과 식별자 정의
+- 실제 PG 연동 시 승인 전문, 오류 코드, 타임아웃 및 망취소 정책 설계
+- Kafka 기반 결제 이벤트 전달이 필요할 때 Outbox와의 연계 방식 검토
+- 서비스 분리가 필요해질 경우 경계와 운영 비용 검토
+- 통지 수신 측 중복 전달 식별 계약과 식별자 정의
 
-## 운영성
+## 운영과 배포
 
-- 최대 재시도 횟수를 초과한 통지의 확인·재처리 정책 정의
-- Actuator endpoint의 노출 범위와 운영 인증 정책 설정
+- Prometheus 및 Grafana 기반 지표·대시보드 구성
+- 분산 추적 도입과 trace context 전파 방식 정의
+- Kubernetes 배포가 필요할 때 설정·비밀정보·헬스체크 구성
+- 최대 재시도 횟수 초과 통지의 확인·재처리 정책 정의
+- Actuator endpoint 노출 범위와 운영 인증 정책 설정
 - 결제 원장과 통지 이력의 보관·파기 기준 결정
+- 성능 부하 및 장애 시나리오 테스트 보강
 
-## 실행 환경과 의존성
+## 의존성과 공개
 
-- MyBatis Spring Boot Starter의 Boot 4.2 공식 호환 안정 릴리스가 나오면 적용 여부 검토
-- 최신 NVD 데이터로 OWASP Dependency Check를 재검증하고, 이전 보고서에서 탐지된 Spring, Jackson, MySQL Connector/J 및 Swagger UI 취약점의 적용 조건 확인과 호환 가능한 수정 버전 반영
+- MyBatis Spring Boot Starter의 Spring Boot 4.2 공식 호환 릴리스 확인 후 적용 여부 검토
+- Swagger UI WebJar의 DOMPurify 수정 버전이 Springdoc과 호환되는 안정 릴리스로 제공되면 적용하고 OWASP 검사를 다시 수행
 - 저장소 배포 조건에 맞는 라이선스 선택

@@ -26,8 +26,10 @@
 ## 기술 스택
 
 - Java 21, Spring Boot 4.2.1, Gradle 8.14.9
-- Spring MVC, Security, Validation, AOP, Thymeleaf, Jackson 3
-- MyBatis Spring Boot Starter 4.1.0, H2(local), MySQL 연결 설정 예시
+- Spring Framework 7.1.1, Spring Security 7.2.1, Tomcat 11.0.30, Jackson 3.1.9
+- Spring MVC, Validation, AOP, Thymeleaf, Spring Data Redis 4.2.1, Lettuce 7.8.0
+- MyBatis Spring Boot Starter 4.1.0, H2 2.5.252(local)
+- MySQL Connector/J 26.10.0 및 연결 설정만 포함; 스키마 마이그레이션과 MySQL 통합 테스트는 미구현
 - Redis 8.12.2, Bucket4j 8.10.1, Testcontainers 2.0.5
 - Springdoc OpenAPI 3.3.1, Resilience4j 2.4.0
 - OWASP Dependency Check 13.1.0
